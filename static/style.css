@@ -1,10 +1,10 @@
 :root {
-    --bg: #08090A;
-    --panel: #101215;
-    --panel-alt: #16191E;
-    --border: #242933;
-    --acid: #D2FF00;
-    --acid-dim: rgba(210, 255, 0, 0.12);
+    --bg: #070A0F;
+    --panel: #0D121B;
+    --panel-alt: #131A27;
+    --border: #1E293B;
+    --acid: #00E5FF;
+    --acid-dim: rgba(0, 229, 255, 0.12);
     --text: #F4F6F8;
     --muted: #8A94A6;
     --danger: #FF3B5C;
