@@ -8,7 +8,6 @@
 </head>
 <body>
     <div class="wrapper">
-        <!-- Top Telemetry Bar -->
         <header class="top-bar">
             <div class="brand">
                 <span class="pulse-dot"></span>
@@ -21,7 +20,6 @@
             </div>
         </header>
 
-        <!-- Hero Section -->
         <section class="hero">
             <div class="kicker">[01] ALGORITHMIC EXECUTION &amp; STOCHASTIC RISK LAB</div>
             <h1>20/20 <span class="acid">HINDSIGHT.</span></h1>
@@ -30,7 +28,6 @@
             </p>
         </section>
 
-        <!-- Simulation Parameters Input Deck -->
         <section class="panel">
             <div class="panel-header">
                 <span>// SIMULATION PARAMETERS INPUT_DECK</span>
@@ -132,9 +129,7 @@
             [!] SYSTEM ALERT: {{ error }}
         </section>
         {% endif %}
-
-        {% if results %}
-        <!-- Section 01: Out-of-Sample Backtest Readout -->
+                {% if results %}
         <section class="panel">
             <div class="panel-header">
                 <span>// OOS BACKTEST TELEMETRY: {{ results.ticker }} ({{ results.period }}) — SPOT {{ results.currency }}{{ results.last_price }}</span>
@@ -175,3 +170,134 @@
                 </div>
 
                 <div class="kpi-card">
+                    <span class="kpi-label">MAX DRAWDOWN</span>
+                    <span class="kpi-val neg-text">{{ results.max_drawdown }}%</span>
+                    <span class="kpi-delta muted">PEAK-TO-TROUGH DROP</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">OOS HIT RATE (RF / GB)</span>
+                    <span class="kpi-val">{{ results.accuracy_pct }}% / {{ results.gb_accuracy_pct }}%</span>
+                    <span class="kpi-delta muted">{{ results.trades }} EXECUTED TRADES</span>
+                </div>
+            </div>
+
+            <div class="panel-header sub-header">
+                <span>// CUMULATIVE EQUITY CURVE ({{ results.dates[0] }} TO {{ results.dates[-1] }})</span>
+                <span class="legend-group">
+                    <span class="pos">■ HINDSIGHT ML</span>
+                    <span class="neg-text">■ BUY &amp; HOLD</span>
+                </span>
+            </div>
+
+            <div class="chart-wrap">
+                <div class="chart-tooltip" id="chartTooltip"></div>
+                <svg
+                    id="equitySvg"
+                    viewBox="0 0 800 260"
+                    preserveAspectRatio="none"
+                    data-ml='{{ results.equity_curve | tojson }}'
+                    data-bh='{{ results.buy_hold_curve | tojson }}'
+                    data-dates='{{ results.dates | tojson }}'
+                    data-currency="{{ results.currency }}"
+                ></svg>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <span>// MONTE CARLO PROBABILITY CONE ({{ results.forecast_days }}D // {{ results.n_sims }} GBM PATHS)</span>
+                <span class="verdict {{ 'win' if results.prob_profit >= 50 else 'loss' }}">
+                    {{ results.prob_profit }}% PROBABILITY OF PROFIT
+                </span>
+            </div>
+
+            <div class="kpi-grid">
+                <div class="kpi-card highlight">
+                    <span class="kpi-label">MEDIAN FORECAST (P50)</span>
+                    <span class="kpi-val">{{ results.currency }}{{ results.mc_median_end }}</span>
+                    <span class="kpi-delta acid">BULL P95: {{ results.currency }}{{ results.mc_bull_end }}</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">95% VALUE AT RISK (VaR)</span>
+                    <span class="kpi-val neg-text">-{{ results.var_95_pct }}%</span>
+                    <span class="kpi-delta muted">BEAR P5 FLOOR: {{ results.currency }}{{ results.mc_bear_end }}</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">KELLY CRITERION SIZING</span>
+                    <span class="kpi-val acid">{{ results.kelly_pct }}%</span>
+                    <span class="kpi-delta muted">OPTIMAL CONTINUOUS ALLOCATION</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">LIVE ML SIGNAL P(UP)</span>
+                    <span class="kpi-val {{ 'pos' if results.ml_prob_up_pct >= 50 else 'neg-text' }}">{{ results.ml_prob_up_pct }}%</span>
+                    <span class="kpi-delta muted">DRIFT TILT ENGINE</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">EWMA VOLATILITY (σ)</span>
+                    <span class="kpi-val">{{ results.sigma_annual_pct }}%</span>
+                    <span class="kpi-delta muted">ANNUALIZED (λ = 0.94)</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">TILTED ANNUAL DRIFT (μ)</span>
+                    <span class="kpi-val {{ 'pos' if results.mu_annual_pct >= 0 else 'neg-text' }}">
+                        {{ "+" if results.mu_annual_pct > 0 else "" }}{{ results.mu_annual_pct }}%
+                    </span>
+                    <span class="kpi-delta muted">ML-ADJUSTED GBM DRIFT</span>
+                </div>
+            </div>
+
+            <div class="panel-header sub-header">
+                <span>// PROJECTED PRICE DISTRIBUTION ({{ results.forecast_dates[0] }} TO {{ results.forecast_dates[-1] }})</span>
+                <span class="legend-group">
+                    <span class="acid">■ 95TH BULL</span>
+                    <span class="white-txt">■ MEDIAN (P50)</span>
+                    <span class="neg-text">■ 5TH BEAR (VaR)</span>
+                </span>
+            </div>
+
+            <div class="chart-wrap">
+                <div class="chart-tooltip" id="mcTooltip"></div>
+                <svg
+                    id="mcSvg"
+                    viewBox="0 0 800 260"
+                    preserveAspectRatio="none"
+                    data-median='{{ results.mc_median | tojson }}'
+                    data-bull='{{ results.mc_bull_95 | tojson }}'
+                    data-bear='{{ results.mc_bear_5 | tojson }}'
+                    data-dates='{{ results.forecast_dates | tojson }}'
+                    data-currency="{{ results.currency }}"
+                ></svg>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <span>// MODEL FEATURE ATTRIBUTION (WHAT DROVE THE SIGNALS)</span>
+                <span class="mono-dim">GINI_IMPORTANCE</span>
+            </div>
+
+            <div class="feat-list">
+                {% for item in results.importances %}
+                <div class="feat-item">
+                    <div class="feat-meta">
+                        <span>{{ item.name }}</span>
+                        <span class="acid">{{ item.weight }}%</span>
+                    </div>
+                    <progress class="feat-bar" value="{{ item.weight }}" max="100"></progress>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
+

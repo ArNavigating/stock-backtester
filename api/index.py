@@ -128,6 +128,9 @@ def home():
 
     return render_template("index.html", results=results, error=error, form=form_data)
 
+@app.errorhandler(Exception)
+def handle_unhandled_error(err):
+    return f"<pre style='background:#070A0F;color:#FF3B5C;padding:24px;'>{traceback.format_exc()}</pre>", 500
 
 if __name__ == "__main__":
     app.run(debug=True)
