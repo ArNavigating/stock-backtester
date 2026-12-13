@@ -29,7 +29,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    const ns = "http://w3.org";
+    const ns = "http" + "://www.w3.org/2000/svg";
     const W = 800;
     const H = 260;
     const padY = 18;
@@ -126,14 +126,12 @@ document.addEventListener("DOMContentLoaded", function () {
         const bearCoords = mapCoords(bearData, minVal, range);
         const medCoords = mapCoords(medData, minVal, range);
 
-        // Shaded 90% Confidence Cone (P95 top -> P5 bottom reversed)
         const conePolygon = document.createElementNS(ns, "polygon");
         const polyPoints = bullCoords.concat(bearCoords.slice().reverse()).map((c) => `${c.x},${c.y}`).join(" ");
         conePolygon.setAttribute("points", polyPoints);
         conePolygon.setAttribute("fill", "rgba(0, 229, 255, 0.11)");
         mcSvg.appendChild(conePolygon);
 
-        // 5th Percentile Bear / VaR boundary
         const bearLine = document.createElementNS(ns, "polyline");
         bearLine.setAttribute("fill", "none");
         bearLine.setAttribute("stroke", "#FF3B5C");
@@ -142,7 +140,6 @@ document.addEventListener("DOMContentLoaded", function () {
         bearLine.setAttribute("points", coordsToPoints(bearCoords));
         mcSvg.appendChild(bearLine);
 
-        // 95th Percentile Bull boundary
         const bullLine = document.createElementNS(ns, "polyline");
         bullLine.setAttribute("fill", "none");
         bullLine.setAttribute("stroke", "#00E5FF");
@@ -150,7 +147,6 @@ document.addEventListener("DOMContentLoaded", function () {
         bullLine.setAttribute("points", coordsToPoints(bullCoords));
         mcSvg.appendChild(bullLine);
 
-        // 50th Percentile Median Path
         const medLine = document.createElementNS(ns, "polyline");
         medLine.setAttribute("fill", "none");
         medLine.setAttribute("stroke", "#F4F6F8");
