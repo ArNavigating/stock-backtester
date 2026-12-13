@@ -12,6 +12,13 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     });
 
+    document.querySelectorAll(".cap-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            document.getElementById("capital").value = btn.getAttribute("data-cap");
+        });
+    });
+
+
     const confSlider = document.getElementById("confidence");
     const confVal = document.getElementById("confVal");
     if (confSlider && confVal) {
