@@ -96,9 +96,13 @@ body {
     color: var(--acid);
 }
 
+.white-txt {
+    color: var(--text);
+}
+
 .hero p {
     color: var(--muted);
-    max-width: 720px;
+    max-width: 760px;
     font-size: 1.08rem;
     line-height: 1.6;
 }
@@ -125,6 +129,16 @@ body {
     margin-bottom: 24px;
     border-bottom: 1px solid var(--border);
     letter-spacing: 0.05em;
+}
+
+.sub-header {
+    margin-top: 8px;
+}
+
+.legend-group {
+    display: flex;
+    gap: 16px;
+    font-size: 0.78rem;
 }
 
 .mono-dim {
@@ -176,10 +190,25 @@ input[type="range"] {
     width: 100%;
 }
 
+.preset-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.preset-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.7rem;
+    color: var(--acid);
+    min-width: 54px;
+}
+
 .preset-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
 }
 
 .preset-row button {
@@ -188,15 +217,17 @@ input[type="range"] {
     border-radius: 7px;
     color: var(--muted);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.74rem;
-    padding: 6px 11px;
+    font-size: 0.72rem;
+    padding: 5px 9px;
     cursor: pointer;
     transition: all 0.15s;
 }
 
-.preset-row button:hover {
+.preset-row button:hover,
+.preset-row button.active-chip {
     border-color: var(--acid);
     color: var(--acid);
+    background: var(--acid-dim);
 }
 
 .launch-btn {
@@ -265,35 +296,35 @@ input[type="range"] {
 }
 
 .kpi-card {
-    background: var(--panel);
+    background: var(--panel-alt);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 22px;
+    padding: 20px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
 }
 
 .kpi-card.highlight {
     border-color: rgba(0, 229, 255, 0.5);
-    background: linear-gradient(180deg, rgba(0, 229, 255, 0.07) 0%, var(--panel) 100%);
+    background: linear-gradient(180deg, rgba(0, 229, 255, 0.08) 0%, var(--panel-alt) 100%);
 }
 
 .kpi-label {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     color: var(--muted);
 }
 
 .kpi-val {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 1.65rem;
+    font-size: 1.55rem;
     font-weight: 700;
 }
 
 .kpi-delta {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
 }
 
 .pos { color: #00E676; }
@@ -302,11 +333,12 @@ input[type="range"] {
 
 .chart-wrap {
     position: relative;
-    height: 380px;
+    height: 360px;
     width: 100%;
 }
 
-#equitySvg {
+#equitySvg,
+#mcSvg {
     width: 100%;
     height: 100%;
     display: block;
@@ -326,6 +358,7 @@ input[type="range"] {
     font-size: 0.78rem;
     padding: 7px 12px;
     pointer-events: none;
+    z-index: 10;
 }
 
 .feat-list {
@@ -374,6 +407,6 @@ progress.feat-bar::-webkit-progress-value {
         display: none;
     }
     .chart-wrap {
-        height: 280px;
+        height: 270px;
     }
 }
