@@ -61,17 +61,19 @@ document.addEventListener("DOMContentLoaded", function () {
             svg.appendChild(gridLine);
         }
 
+        // Buy & Hold line in Red
         const bhLine = document.createElementNS(ns, "polyline");
         bhLine.setAttribute("fill", "none");
-        bhLine.setAttribute("stroke", "#64748B");
-        bhLine.setAttribute("stroke-width", "2");
+        bhLine.setAttribute("stroke", "#FF3B5C");
+        bhLine.setAttribute("stroke-width", "2.2");
         bhLine.setAttribute("stroke-dasharray", "6,5");
         bhLine.setAttribute("points", buildPoints(bhData));
         svg.appendChild(bhLine);
 
+        // Hindsight ML line in Green
         const mlLine = document.createElementNS(ns, "polyline");
         mlLine.setAttribute("fill", "none");
-        mlLine.setAttribute("stroke", "#D2FF00");
+        mlLine.setAttribute("stroke", "#00E676");
         mlLine.setAttribute("stroke-width", "2.8");
         mlLine.setAttribute("points", buildPoints(mlData));
         svg.appendChild(mlLine);
