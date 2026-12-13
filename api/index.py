@@ -3,23 +3,24 @@ import sys
 from flask import Flask, render_template, request
 import yfinance as yf
 
-# Ensures 'strategies.py' is found both locally and on Vercel
 sys.path.append(os.path.dirname(__file__))
 from strategies import run_ml_backtest
 
 app = Flask(__name__, template_folder="../templates", static_folder="../static")
+
 
 @app.route("/", methods=["GET", "POST"])
 def home():
     results = None
     error = None
 
-    # Default values shown when the page first loads
     form_data = {
         "ticker": "RELIANCE.NS",
         "period": "2y",
         "capital": 100000,
         "n_estimators": 200,
+        "confidence": 53,
+        "fee_pct": 0.05,
     }
 
     if request.method == "POST":
@@ -27,9 +28,10 @@ def home():
         form_data["period"] = request.form.get("period", "2y")
         form_data["capital"] = float(request.form.get("capital", 100000))
         form_data["n_estimators"] = int(request.form.get("n_estimators", 200))
+        form_data["confidence"] = float(request.form.get("confidence", 53))
+        form_data["fee_pct"] = float(request.form.get("fee_pct", 0.05))
 
         try:
-            # Download historical stock data
             df = yf.download(
                 form_data["ticker"],
                 period=form_data["period"],
@@ -38,23 +40,23 @@ def home():
             )
 
             if df.empty:
-                error = f"No data found for '{form_data['ticker']}'. Try RELIANCE.NS, TCS.NS, or AAPL."
+                error = f"TICKER NOT FOUND: '{form_data['ticker']}'. TRY RELIANCE.NS, TCS.NS, OR AAPL."
             else:
-                # Call Claude's exact function from strategies.py
                 raw = run_ml_backtest(
                     df=df,
                     capital=form_data["capital"],
                     n_estimators=form_data["n_estimators"],
+                    confidence_threshold=form_data["confidence"] / 100.0,
+                    fee_pct=form_data["fee_pct"],
                 )
 
-                # Calculate extra display metrics for the UI
                 currency = "₹" if form_data["ticker"].endswith((".NS", ".BO")) else "$"
                 buy_hold_value = form_data["capital"] * (1.0 + raw["buy_hold_return"] / 100.0)
                 alpha = round(raw["strategy_return"] - raw["buy_hold_return"], 2)
 
                 results = {
                     "ticker": form_data["ticker"],
-                    "period": form_data["period"],
+                    "period": form_data["period"].upper(),
                     "currency": currency,
                     "initial_capital": f"{form_data['capital']:,.2f}",
                     "final_value": f"{raw['final_value']:,.2f}",
@@ -63,17 +65,24 @@ def home():
                     "buy_hold_return": raw["buy_hold_return"],
                     "alpha": alpha,
                     "trades": raw["trades"],
-                    "accuracy_pct": round(raw["accuracy"] * 100, 2),
+                    "accuracy_pct": round(raw["accuracy"] * 100, 1),
+                    "max_drawdown": raw["max_drawdown"],
+                    "sharpe_ratio": raw["sharpe_ratio"],
+                    "importances": raw["importances"],
+                    "dates": raw["dates"],
+                    "equity_curve": raw["equity_curve"],
+                    "buy_hold_curve": raw["buy_hold_curve"],
                     "beat_market": raw["strategy_return"] > raw["buy_hold_return"],
                 }
 
         except ValueError as ve:
-            # Catches friendly validation errors raised inside strategies.py (e.g., < 100 rows)
             error = str(ve)
         except Exception as e:
-            error = f"Something went wrong: {str(e)}"
+            error = f"EXECUTION ERROR: {str(e)}"
 
     return render_template("index.html", results=results, error=error, form=form_data)
 
+
 if __name__ == "__main__":
     app.run(debug=True)
+

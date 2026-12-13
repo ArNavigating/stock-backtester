@@ -1,12 +1,3 @@
-"""
-strategies.py
-=============
-Lightweight ML backtesting utilities (pandas + numpy + scikit-learn only).
-
-Main entry point:
-    run_ml_backtest(df, capital) -> dict
-"""
-
 from __future__ import annotations
 
 import numpy as np
@@ -14,60 +5,84 @@ import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score
 
-FEATURE_COLUMNS = ["ret_5d", "ret_20d", "rsi_14", "sma_ratio"]
+FEATURE_COLUMNS = [
+    "ret_5d",
+    "ret_20d",
+    "rsi_14",
+    "sma_ratio",
+    "vol_surge",
+    "atr_pct",
+    "macd_hist",
+    "bb_pct",
+]
 TRAIN_FRACTION = 0.70
-SMA_SHORT = 10
-SMA_LONG = 30
-MIN_ROWS = 100  # need enough history for indicators + a meaningful split
+MIN_ROWS = 120
 
 
-def _prepare_close(df: pd.DataFrame) -> pd.Series:
-    """Extract a clean, chronologically sorted Close series from a yfinance frame."""
+def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
+    """Clean and standardize yfinance OHLCV columns."""
     if not isinstance(df, pd.DataFrame) or df.empty:
-        raise ValueError("df must be a non-empty pandas DataFrame.")
+        raise ValueError("No historical market data returned for this ticker.")
 
     data = df.copy()
-
-    # Newer yfinance versions return MultiIndex columns, e.g. ("Close", "AAPL").
     if isinstance(data.columns, pd.MultiIndex):
         data.columns = data.columns.get_level_values(0)
 
-    if "Close" not in data.columns:
-        raise ValueError("df must contain a 'Close' column (yfinance OHLCV format).")
+    required = ["Open", "High", "Low", "Close", "Volume"]
+    for col in required:
+        if col not in data.columns:
+            raise ValueError(f"Missing required OHLCV column: {col}")
 
-    data = data.sort_index()
-    close = pd.to_numeric(data["Close"], errors="coerce").dropna()
-    # Keep a single column even if duplicated column names slipped through.
-    if isinstance(close, pd.DataFrame):
-        close = close.iloc[:, 0]
-    return close.astype(float)
+    data = data[required].sort_index()
+    for col in required:
+        data[col] = pd.to_numeric(data[col], errors="coerce")
+
+    return data.dropna().astype(float)
 
 
 def _rsi(close: pd.Series, period: int = 14) -> pd.Series:
-    """Wilder's Relative Strength Index."""
     delta = close.diff()
     gain = delta.clip(lower=0.0)
     loss = -delta.clip(upper=0.0)
-
     avg_gain = gain.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
     avg_loss = loss.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
-
     rs = avg_gain / avg_loss.replace(0.0, np.nan)
     rsi = 100.0 - (100.0 / (1.0 + rs))
-    # No losses in the window -> fully overbought.
-    rsi = rsi.where(avg_loss != 0.0, 100.0)
-    return rsi
+    return rsi.where(avg_loss != 0.0, 100.0)
 
 
-def _build_features(close: pd.Series) -> pd.DataFrame:
-    """Engineer technical features using only information available at each close."""
-    feats = pd.DataFrame(index=close.index)
+def _build_features(data: pd.DataFrame) -> pd.DataFrame:
+    """Engineer 8 OHLCV technical & microstructure features."""
+    close = data["Close"]
+    high = data["High"]
+    low = data["Low"]
+    volume = data["Volume"]
+
+    feats = pd.DataFrame(index=data.index)
     feats["ret_5d"] = close.pct_change(5)
     feats["ret_20d"] = close.pct_change(20)
     feats["rsi_14"] = _rsi(close, 14)
-    feats["sma_ratio"] = (
-        close.rolling(SMA_SHORT).mean() / close.rolling(SMA_LONG).mean()
-    )
+    feats["sma_ratio"] = close.rolling(10).mean() / close.rolling(30).mean()
+
+    vol_ma20 = volume.rolling(20).mean().replace(0.0, np.nan)
+    feats["vol_surge"] = volume / vol_ma20
+
+    tr = pd.concat(
+        [high - low, (high - close.shift(1)).abs(), (low - close.shift(1)).abs()],
+        axis=1,
+    ).max(axis=1)
+    feats["atr_pct"] = tr.rolling(14).mean() / close
+
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    ema26 = close.ewm(span=26, adjust=False).mean()
+    macd = ema12 - ema26
+    signal = macd.ewm(span=9, adjust=False).mean()
+    feats["macd_hist"] = (macd - signal) / close
+
+    bb_mid = close.rolling(20).mean()
+    bb_std = close.rolling(20).std().replace(0.0, np.nan)
+    feats["bb_pct"] = (close - (bb_mid - 2 * bb_std)) / (4 * bb_std)
+
     return feats
 
 
@@ -75,67 +90,38 @@ def run_ml_backtest(
     df: pd.DataFrame,
     capital: float,
     n_estimators: int = 200,
+    confidence_threshold: float = 0.52,
+    fee_pct: float = 0.05,
     random_state: int = 42,
 ) -> dict:
     """
-    Train a RandomForest on the first 70% of rows and trade the remaining 30%.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        yfinance OHLCV data (must include a 'Close' column).
-    capital : float
-        Starting cash.
-    n_estimators : int
-        Number of trees in the forest.
-    random_state : int
-        Seed for reproducibility.
-
-    Returns
-    -------
-    dict with:
-        final_value     : portfolio value at the end of the test window
-        strategy_return : strategy return over the test window, in percent
-        buy_hold_return : buy & hold return over the same window, in percent
-        trades          : number of executed orders (buys + sells, incl. final liquidation)
-        accuracy        : out-of-sample direction accuracy (0-1)
-
-    Trading rules
-    -------------
-    Signals are computed from data up to and including day t's close and executed
-    at day t's close (all-in / all-out, no leverage, no shorting, no fees).
-    Predicted 1 -> be fully invested; predicted 0 -> be in cash.
-    Any open position is valued (and counted as a closing trade) at the last close.
+    Train a RandomForest on the first 70% of OHLCV rows and simulate
+    confidence-filtered trading on the unseen final 30%.
     """
     if capital is None or capital <= 0:
-        raise ValueError("capital must be a positive number.")
+        raise ValueError("Starting capital must be a positive number.")
 
-    close = _prepare_close(df)
-    if len(close) < MIN_ROWS:
-        raise ValueError(f"Need at least {MIN_ROWS} valid rows of data; got {len(close)}.")
+    data = _prepare_ohlcv(df)
+    if len(data) < MIN_ROWS:
+        raise ValueError(f"Need at least {MIN_ROWS} trading days; got {len(data)}. Try a longer period.")
 
-    feats = _build_features(close)
-
-    # Target: 1 if tomorrow's close > today's close, else 0.
-    next_close = close.shift(-1)
-    target = (next_close > close).astype(int)
+    feats = _build_features(data)
+    next_close = data["Close"].shift(-1)
+    target = (next_close > data["Close"]).astype(int)
 
     dataset = feats.copy()
     dataset["target"] = target
-    dataset["close"] = close
-
-    # Drop warm-up rows (NaN features) and the final row (no "tomorrow" to label).
+    dataset["close"] = data["Close"]
     dataset = dataset[next_close.notna()].replace([np.inf, -np.inf], np.nan).dropna()
 
-    if len(dataset) < 50:
-        raise ValueError("Not enough usable rows after feature engineering.")
+    if len(dataset) < 60:
+        raise ValueError("Insufficient clean rows after indicator warm-up.")
 
-    # Chronological split -- never shuffle time series.
     split = int(len(dataset) * TRAIN_FRACTION)
     train, test = dataset.iloc[:split], dataset.iloc[split:]
 
     if train["target"].nunique() < 2:
-        raise ValueError("Training data contains only one class; cannot fit a classifier.")
+        raise ValueError("Training split has only one target class; try another period.")
 
     model = RandomForestClassifier(
         n_estimators=n_estimators,
@@ -146,35 +132,67 @@ def run_ml_backtest(
     )
     model.fit(train[FEATURE_COLUMNS].values, train["target"].values)
 
-    preds = model.predict(test[FEATURE_COLUMNS].values)
-    accuracy = float(accuracy_score(test["target"].values, preds))
+    probs = model.predict_proba(test[FEATURE_COLUMNS].values)[:, 1]
+    accuracy = float(accuracy_score(test["target"].values, (probs >= 0.5).astype(int)))
 
-    # ---- Simulate trading on the out-of-sample window ----
+    readable_names = {
+        "ret_5d": "5D Momentum",
+        "ret_20d": "20D Momentum",
+        "rsi_14": "RSI (14)",
+        "sma_ratio": "SMA 10/30 Ratio",
+        "vol_surge": "Volume Surge",
+        "atr_pct": "Volatility (ATR)",
+        "macd_hist": "MACD Histogram",
+        "bb_pct": "Bollinger %B",
+    }
+    importances = sorted(
+        [
+            {"name": readable_names[col], "weight": round(float(imp) * 100, 1)}
+            for col, imp in zip(FEATURE_COLUMNS, model.feature_importances_)
+        ],
+        key=lambda x: x["weight"],
+        reverse=True,
+    )
+
     prices = test["close"].values
+    dates = [d.strftime("%Y-%m-%d") for d in test.index]
+    fee_rate = fee_pct / 100.0
+
     cash = float(capital)
     shares = 0.0
     trades = 0
+    equity_curve = []
+    buy_hold_curve = []
 
-    # The final day has no following session, so act only up to the second-to-last row.
-    for i in range(len(prices) - 1):
+    for i in range(len(prices)):
         price = prices[i]
-        if preds[i] == 1 and shares == 0.0:
-            shares = cash / price  # buy with all available cash
-            cash = 0.0
-            trades += 1
-        elif preds[i] == 0 and shares > 0.0:
-            cash = shares * price  # sell everything, hold cash
-            shares = 0.0
-            trades += 1
+        if i < len(prices) - 1:
+            if probs[i] >= confidence_threshold and shares == 0.0:
+                effective_cash = cash * (1.0 - fee_rate)
+                shares = effective_cash / price
+                cash = 0.0
+                trades += 1
+            elif probs[i] < (1.0 - confidence_threshold) and shares > 0.0:
+                cash = (shares * price) * (1.0 - fee_rate)
+                shares = 0.0
+                trades += 1
 
-    # Mark to market at the last close (liquidate any open position).
-    last_price = prices[-1]
-    if shares > 0.0:
-        cash = shares * last_price
-        shares = 0.0
-        trades += 1
-    final_value = cash
+        current_equity = cash + (shares * price)
+        equity_curve.append(round(current_equity, 2))
+        buy_hold_curve.append(round(capital * (price / prices[0]), 2))
 
+    eq_series = pd.Series(equity_curve)
+    rolling_peak = eq_series.cummax()
+    drawdowns = (eq_series - rolling_peak) / rolling_peak * 100.0
+    max_drawdown = round(float(drawdowns.min()), 2)
+
+    daily_returns = eq_series.pct_change().dropna()
+    if len(daily_returns) > 1 and daily_returns.std() > 0:
+        sharpe_ratio = round(float((daily_returns.mean() / daily_returns.std()) * np.sqrt(252)), 2)
+    else:
+        sharpe_ratio = 0.0
+
+    final_value = equity_curve[-1]
     strategy_return = (final_value / capital - 1.0) * 100.0
     buy_hold_return = (prices[-1] / prices[0] - 1.0) * 100.0
 
@@ -184,18 +202,10 @@ def run_ml_backtest(
         "buy_hold_return": round(float(buy_hold_return), 2),
         "trades": int(trades),
         "accuracy": round(accuracy, 4),
+        "max_drawdown": max_drawdown,
+        "sharpe_ratio": sharpe_ratio,
+        "importances": importances,
+        "dates": dates,
+        "equity_curve": equity_curve,
+        "buy_hold_curve": buy_hold_curve,
     }
-
-
-if __name__ == "__main__":
-    # Quick smoke test with synthetic data (no network needed).
-    rng = np.random.default_rng(0)
-    idx = pd.bdate_range("2018-01-01", periods=1500)
-    prices = 100 * np.exp(np.cumsum(rng.normal(0.0004, 0.012, len(idx))))
-    demo = pd.DataFrame({"Close": prices}, index=idx)
-    print(run_ml_backtest(demo, 10_000))
-
-    # With real data:
-    #   import yfinance as yf
-    #   df = yf.download("AAPL", period="5y", auto_adjust=True)
-    #   print(run_ml_backtest(df, 10_000))
