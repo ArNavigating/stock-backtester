@@ -1,12 +1,27 @@
 import os
 import sys
+import traceback
 from flask import Flask, render_template, request
 import yfinance as yf
 
-sys.path.append(os.path.dirname(__file__))
+# Vercel serverless filesystem is read-only outside /tmp
+try:
+    yf.set_tz_cache_location("/tmp")
+except Exception:
+    pass
+
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(CURRENT_DIR)
+if CURRENT_DIR not in sys.path:
+    sys.path.insert(0, CURRENT_DIR)
+
 from strategies import run_quant_forecast
 
-app = Flask(__name__, template_folder="../templates", static_folder="../static")
+app = Flask(
+    __name__,
+    template_folder=os.path.join(ROOT_DIR, "templates"),
+    static_folder=os.path.join(ROOT_DIR, "static"),
+)
 
 INDIAN_INDICES = {"^NSEI", "^BSESN", "^NSEBANK", "^CNXIT", "^NSMIDCP"}
 
@@ -88,7 +103,6 @@ def home():
                     "equity_curve": raw["equity_curve"],
                     "buy_hold_curve": raw["buy_hold_curve"],
                     "beat_market": raw["strategy_return"] > raw["buy_hold_return"],
-                    # Monte Carlo & Forward Risk Telemetry
                     "forecast_days": form_data["forecast_days"],
                     "n_sims": form_data["n_sims"],
                     "forecast_dates": raw["forecast_dates"],
@@ -109,6 +123,7 @@ def home():
         except ValueError as ve:
             error = str(ve)
         except Exception as e:
+            traceback.print_exc()
             error = f"EXECUTION ERROR: {str(e)}"
 
     return render_template("index.html", results=results, error=error, form=form_data)
