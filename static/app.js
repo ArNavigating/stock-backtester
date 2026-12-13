@@ -1,12 +1,10 @@
 document.addEventListener("DOMContentLoaded", function () {
-    // Preset ticker buttons
     document.querySelectorAll(".preset-row button").forEach(function (btn) {
         btn.addEventListener("click", function () {
             document.getElementById("ticker").value = btn.getAttribute("data-ticker");
         });
     });
 
-    // Confidence slider live label
     const confSlider = document.getElementById("confidence");
     const confVal = document.getElementById("confVal");
     if (confSlider && confVal) {
@@ -15,7 +13,6 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // Loading state on form submit
     const form = document.getElementById("backtestForm");
     if (form) {
         form.addEventListener("submit", function () {
@@ -25,7 +22,6 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // Render crisp SVG Equity Curve if results exist
     const svg = document.getElementById("equitySvg");
     if (svg) {
         const mlData = JSON.parse(svg.getAttribute("data-ml"));
@@ -51,9 +47,8 @@ document.addEventListener("DOMContentLoaded", function () {
             }).join(" ");
         }
 
-        const ns = "http://w3.org";
+        const ns = "http" + "://www.w3.org/2000/svg";
 
-        // Horizontal grid lines
         for (let i = 1; i <= 3; i++) {
             const yPos = (H / 4) * i;
             const gridLine = document.createElementNS(ns, "line");
@@ -66,7 +61,6 @@ document.addEventListener("DOMContentLoaded", function () {
             svg.appendChild(gridLine);
         }
 
-        // Buy & Hold dashed line
         const bhLine = document.createElementNS(ns, "polyline");
         bhLine.setAttribute("fill", "none");
         bhLine.setAttribute("stroke", "#64748B");
@@ -75,7 +69,6 @@ document.addEventListener("DOMContentLoaded", function () {
         bhLine.setAttribute("points", buildPoints(bhData));
         svg.appendChild(bhLine);
 
-        // Hindsight ML neon lime line
         const mlLine = document.createElementNS(ns, "polyline");
         mlLine.setAttribute("fill", "none");
         mlLine.setAttribute("stroke", "#D2FF00");
@@ -83,7 +76,6 @@ document.addEventListener("DOMContentLoaded", function () {
         mlLine.setAttribute("points", buildPoints(mlData));
         svg.appendChild(mlLine);
 
-        // Hover readout
         svg.addEventListener("mousemove", function (e) {
             const rect = svg.getBoundingClientRect();
             const ratio = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
