@@ -475,16 +475,17 @@ document.addEventListener("DOMContentLoaded", function () {
                 const html = await res.text();
                 const doc = new DOMParser().parseFromString(html, "text/html");
 
-                const currentWrapper = document.querySelector(".wrapper");
-                const newWrapper = doc.querySelector(".wrapper");
+                const currentTerminal = document.getElementById("view-terminal");
+                const newTerminal = doc.getElementById("view-terminal");
 
-                if (currentWrapper && newWrapper) {
-                    Array.from(currentWrapper.children).slice(3).forEach((el) => el.remove());
-                    Array.from(newWrapper.children).slice(3).forEach((el) => currentWrapper.appendChild(el));
+                if (currentTerminal && newTerminal) {
+                    Array.from(currentTerminal.children).slice(2).forEach((el) => el.remove());
+                    Array.from(newTerminal.children).slice(2).forEach((el) => currentTerminal.appendChild(el));
                     initDynamicUI();
                     bindSpotlights();
+                } else {
+                    alert("Server error occurred. Check Vercel logs or try a different ticker.");
                 }
-
             } catch (err) {
                 alert("Simulation request failed: " + err.message);
             } finally {
@@ -494,4 +495,5 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 });
+
 
