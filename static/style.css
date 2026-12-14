@@ -239,3 +239,126 @@ progress.feat-bar::-webkit-progress-value { background: var(--acid); border-radi
     .nav-tags { display: none; }
     .chart-wrap { height: 270px; }
 }
+/* =========================================================
+   V4.5 VESPER PILL NAVBAR, HERO WAVE & PORTFOLIO LAB
+   ========================================================= */
+.hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 16px;
+    padding: 36px 28px;
+}
+
+#heroWave {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.78;
+}
+
+.hero .kicker,
+.hero h1,
+.hero p {
+    position: relative;
+    z-index: 1;
+}
+
+.nav-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(7, 10, 15, 0.78);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px;
+}
+
+.nav-pill {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 0.84rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.nav-pill:hover {
+    color: var(--text);
+}
+
+.nav-pill.active {
+    background: var(--panel-alt);
+    color: var(--acid);
+    border: 1px solid rgba(0, 229, 255, 0.35);
+    box-shadow: 0 0 14px rgba(0, 229, 255, 0.15);
+}
+
+.nav-cta {
+    background: var(--text);
+    color: #070A0F;
+    border: none;
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.nav-cta:hover {
+    background: var(--acid);
+    transform: translateY(-1px);
+}
+
+.tab-view {
+    display: none;
+}
+
+.tab-view.active {
+    display: block;
+    animation: panelReveal 0.35s ease forwards;
+}
+
+.faq-item {
+    padding: 18px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.faq-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.faq-item h3 {
+    font-size: 1rem;
+    margin-bottom: 8px;
+}
+
+.faq-item p {
+    line-height: 1.6;
+    font-size: 0.94rem;
+}
+
+.corr-cell {
+    text-align: center;
+    font-weight: 700;
+    border-radius: 6px;
+}
+
+@media (max-width: 768px) {
+    .nav-pills {
+        width: 100%;
+        justify-content: space-between;
+        overflow-x: auto;
+    }
+    .nav-cta {
+        display: none;
+    }
+}

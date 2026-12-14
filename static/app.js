@@ -37,6 +37,157 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     bindSpotlights();
 
+        // Top Pill Navigation Tab Switcher
+    document.querySelectorAll("[data-tab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const target = btn.getAttribute("data-tab");
+            document.querySelectorAll(".nav-pill").forEach((p) => p.classList.remove("active"));
+            const activePill = document.querySelector(`.nav-pill[data-tab="${target}"]`);
+            if (activePill) activePill.classList.add("active");
+
+            document.querySelectorAll(".tab-view").forEach((v) => v.classList.remove("active"));
+            const targetView = document.getElementById(`view-${target}`);
+            if (targetView) targetView.classList.add("active");
+            bindSpotlights();
+        });
+    });
+
+    // Vesper-style 60fps Interactive Particle Wave
+    const waveCanvas = document.getElementById("heroWave");
+    if (waveCanvas) {
+        const ctx = waveCanvas.getContext("2d");
+        let w, h, t = 0, mouseX = -999, mouseY = -999;
+
+        function resizeWave() {
+            w = waveCanvas.width = waveCanvas.offsetWidth;
+            h = waveCanvas.height = waveCanvas.offsetHeight;
+        }
+        window.addEventListener("resize", resizeWave);
+        resizeWave();
+
+        waveCanvas.parentElement.addEventListener("mousemove", (e) => {
+            const rect = waveCanvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+        });
+
+        function renderWave() {
+            ctx.clearRect(0, 0, w, h);
+            t += 0.016;
+            const cols = 75, rows = 14;
+            for (let i = 0; i < cols; i++) {
+                const x = (i / (cols - 1)) * w;
+                const normX = i / cols;
+                for (let j = 0; j < rows; j++) {
+                    const yOffset = (j - rows / 2) * 7;
+                    const wave1 = Math.sin(normX * 5 + t) * 34;
+                    const wave2 = Math.cos(normX * 3 - t * 0.7 + j * 0.25) * 18;
+                    let y = h * 0.52 + wave1 + wave2 + yOffset;
+
+                    const dx = x - mouseX, dy = y - mouseY;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist < 130) y += (1 - dist / 130) * 22;
+
+                    const alpha = (1 - Math.abs(j - rows / 2) / (rows / 2)) * 0.45;
+                    ctx.fillStyle = `rgba(0, 229, 255, ${alpha.toFixed(2)})`;
+                    ctx.fillRect(x, y, 1.8, 1.8);
+                }
+            }
+            requestAnimationFrame(renderWave);
+        }
+        renderWave();
+    }
+
+    // Portfolio Lab Presets & AJAX Execution
+    document.querySelectorAll(".port-preset").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            document.getElementById("portTickers").value = btn.getAttribute("data-tickers");
+        });
+    });
+
+    const portForm = document.getElementById("portfolioForm");
+    if (portForm) {
+        portForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const btn = document.getElementById("portSubmitBtn");
+            const out = document.getElementById("portfolioResults");
+            const orig = btn.innerHTML;
+            btn.innerHTML = "<span>COMPUTING CHOLESKY CORRELATION &amp; PORTFOLIO VaR...</span><span>⏳</span>";
+            btn.disabled = true;
+
+            try {
+                const res = await fetch("/api/portfolio", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        tickers: document.getElementById("portTickers").value,
+                        capital: document.getElementById("portCapital").value,
+                        period: document.getElementById("period") ? document.getElementById("period").value : "2y",
+                        forecast_days: document.getElementById("portDays").value,
+                    }),
+                });
+                const d = await res.json();
+                if (!res.ok) throw new Error(d.error || "Portfolio calculation failed");
+
+                const corrHeaders = d.tickers.map((t) => `<th>${t}</th>`).join("");
+                const corrRows = d.corr_matrix.map((row, rIdx) => {
+                    const cells = row.map((val) => {
+                        const bg = val >= 0.7 ? "rgba(255,59,92,0.22)" : val <= 0.25 ? "rgba(0,230,118,0.18)" : "rgba(0,229,255,0.08)";
+                        return `<td class="corr-cell" style="background:${bg}">${val.toFixed(2)}</td>`;
+                    }).join("");
+                    return `<tr><td><strong>${d.tickers[rIdx]}</strong></td>${cells}</tr>`;
+                }).join("");
+
+                const weightRows = d.weights_table.map((w) => `
+                    <tr>
+                        <td><strong>${w.ticker}</strong></td>
+                        <td>${w.vol_pct}%</td>
+                        <td>${w.eq_weight_pct}%</td>
+                        <td class="acid"><strong>${w.mv_weight_pct}%</strong></td>
+                    </tr>`).join("");
+
+                out.innerHTML = `
+                    <section class="panel">
+                        <div class="panel-header">
+                            <span>// PORTFOLIO DIVERSIFICATION &amp; TAIL RISK (${d.tickers.length} ASSETS)</span>
+                            <span class="verdict ${d.diversification_ratio >= 1.15 ? "win" : "loss"}">DIVERSIFICATION RATIO: ${d.diversification_ratio}x</span>
+                        </div>
+                        <div class="kpi-grid">
+                            <div class="kpi-card highlight">
+                                <span class="kpi-label">MIN-VARIANCE vs. EQUAL VOL</span>
+                                <span class="kpi-val acid">${d.min_var_vol_pct}% <span class="muted">/ ${d.equal_vol_pct}%</span></span>
+                                <span class="kpi-delta pos">ANNUALIZED PORTFOLIO VOLATILITY</span>
+                            </div>
+                            <div class="kpi-card">
+                                <span class="kpi-label">PORTFOLIO 95% VaR</span>
+                                <span class="kpi-val neg-text">-${d.currency}${d.var_95_amount.toLocaleString()}</span>
+                                <span class="kpi-delta muted">-${d.var_95_pct}% TAIL LOSS THRESHOLD</span>
+                            </div>
+                            <div class="kpi-card">
+                                <span class="kpi-label">PORTFOLIO 95% CVaR</span>
+                                <span class="kpi-val neg-text">-${d.currency}${d.cvar_95_amount.toLocaleString()}</span>
+                                <span class="kpi-delta muted">-${d.cvar_95_pct}% WORST-5% CRASH AVG</span>
+                            </div>
+                        </div>
+                        <div class="panel-header sub-header"><span>// PAIRWISE CORRELATION MATRIX (RED ≥ 0.70 HIGH CONCENTRATION)</span></div>
+                        <div class="table-scroll" style="margin-bottom:24px;">
+                            <table class="trade-table"><thead><tr><th>ASSET</th>${corrHeaders}</tr></thead><tbody>${corrRows}</tbody></table>
+                        </div>
+                        <div class="panel-header sub-header"><span>// OPTIMAL MINIMUM-VARIANCE ALLOCATION</span></div>
+                        <div class="table-scroll">
+                            <table class="trade-table"><thead><tr><th>ASSET</th><th>ANNUAL VOL</th><th>EQUAL WEIGHT</th><th>MIN-VARIANCE WEIGHT</th></tr></thead><tbody>${weightRows}</tbody></table>
+                        </div>
+                    </section>`;
+                bindSpotlights();
+            } catch (err) {
+                out.innerHTML = `<section class="panel error-box">[!] ${err.message}</section>`;
+            } finally {
+                btn.innerHTML = orig;
+                btn.disabled = false;
+            }
+        });
+    }
+
     const ns = "http" + "://www.w3.org/2000/svg";
     const W = 800;
     const H = 260;
@@ -333,6 +484,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     initDynamicUI();
                     bindSpotlights();
                 }
+
             } catch (err) {
                 alert("Simulation request failed: " + err.message);
             } finally {

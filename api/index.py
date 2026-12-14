@@ -1,8 +1,9 @@
 import os
 import sys
 import traceback
-from flask import Flask, render_template, request
+from flask import Flask, jsonify, render_template, request
 import yfinance as yf
+import pandas as pd
 
 try:
     yf.set_tz_cache_location("/tmp")
@@ -14,7 +15,7 @@ ROOT_DIR = os.path.dirname(CURRENT_DIR)
 if CURRENT_DIR not in sys.path:
     sys.path.insert(0, CURRENT_DIR)
 
-from strategies import run_quant_forecast
+from strategies import run_portfolio_lab, run_quant_forecast
 
 app = Flask(
     __name__,
@@ -150,6 +151,35 @@ def home():
             error = f"EXECUTION ERROR: {str(e)}"
 
     return render_template("index.html", results=results, error=error, form=form_data)
+
+@app.route("/api/portfolio", methods=["POST"])
+def api_portfolio():
+    try:
+        payload = request.get_json(silent=True) or {}
+        raw_tickers = str(payload.get("tickers", "RELIANCE.NS, TCS.NS, HDFCBANK.NS, NVDA"))
+        tickers = [t.strip().upper() for t in raw_tickers.split(",") if t.strip()][:6]
+        if len(tickers) < 2:
+            return jsonify({"error": "Enter at least 2 comma-separated tickers (max 6)."}), 400
+
+        period = str(payload.get("period", "2y"))
+        capital = float(payload.get("capital", 100000))
+        forecast_days = int(payload.get("forecast_days", 60))
+
+        df = yf.download(tickers, period=period, auto_adjust=True, progress=False)
+        if not isinstance(df, pd.DataFrame) or df.empty or "Close" not in df.columns:
+            return jsonify({"error": "Could not download historical prices for those tickers."}), 404
+
+        close_raw = pd.DataFrame(df["Close"])
+        valid_cols = [t for t in tickers if t in close_raw.columns]
+        close_df = close_raw[valid_cols]
+        res = run_portfolio_lab(close_df, capital=capital, forecast_days=forecast_days)
+        res["currency"] = "₹" if all(t.endswith((".NS", ".BO")) or t in INDIAN_INDICES for t in tickers) else "$"
+        return jsonify(res)
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+    except Exception as exc:
+        traceback.print_exc()
+        return jsonify({"error": f"Portfolio engine error: {str(exc)}"}), 500
 
 @app.errorhandler(Exception)
 def handle_unhandled_error(err):

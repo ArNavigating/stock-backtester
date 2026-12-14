@@ -779,6 +779,85 @@ def run_quant_forecast(
     result.update(forecast)
     return result
 
+def run_portfolio_lab(
+    close_df: pd.DataFrame,
+    capital: float,
+    forecast_days: int = 60,
+    n_sims: int = 2000,
+    random_state: int = 42,
+) -> dict:
+    """
+    Multi-asset portfolio risk & diversification engine (pure numpy/pandas).
+    Computes correlation matrix, Diversification Ratio, analytical Minimum-Variance
+    weights (long-only clipped), and correlated multivariate GBM 95% VaR / CVaR.
+    """
+    if close_df is None or close_df.empty or close_df.shape[1] < 2:
+        raise ValueError("Enter at least 2 valid tickers separated by commas (e.g., RELIANCE.NS, TCS.NS, NVDA).")
+
+    clean = close_df.dropna(how="all").ffill().dropna()
+    if len(clean) < 60:
+        raise ValueError("Need at least 60 overlapping trading days across all selected tickers.")
+
+    tickers = [str(c) for c in clean.columns]
+    n_assets = len(tickers)
+    prices = clean.to_numpy(dtype=float)
+    log_ret = np.diff(np.log(prices), axis=0)
+
+    # Annualized covariance & correlation matrices
+    cov_annual = np.cov(log_ret, rowvar=False) * TRADING_DAYS
+    corr_matrix = np.corrcoef(log_ret, rowvar=False)
+    vols = np.sqrt(np.clip(np.diag(cov_annual), 1e-12, None))
+
+    # Equal-weight baseline vs. analytical long-only Minimum-Variance weights
+    w_eq = np.full(n_assets, 1.0 / n_assets)
+    inv_cov = np.linalg.pinv(cov_annual + np.eye(n_assets) * 1e-6)
+    raw_min_var = inv_cov @ np.ones(n_assets)
+    w_mv = np.clip(raw_min_var, 0.0, None)
+    w_mv = w_mv / w_mv.sum() if w_mv.sum() > 0 else w_eq
+
+    port_vol_eq = float(np.sqrt(w_eq @ cov_annual @ w_eq))
+    port_vol_mv = float(np.sqrt(w_mv @ cov_annual @ w_mv))
+    weighted_avg_vol = float(w_eq @ vols)
+    div_ratio = round(weighted_avg_vol / max(port_vol_eq, 1e-12), 2)
+
+    # Correlated Cholesky Monte Carlo simulation for equal-weight portfolio
+    mu_vec = np.clip(np.mean(log_ret, axis=0) * TRADING_DAYS, -MU_CAP, MU_CAP)
+    dt = 1.0 / TRADING_DAYS
+    chol = np.linalg.cholesky(cov_annual + np.eye(n_assets) * 1e-8)
+
+    rng = np.random.default_rng(random_state)
+    z = rng.standard_normal((n_sims, forecast_days, n_assets))
+    corr_shocks = z @ chol.T * np.sqrt(dt)
+    drift = (mu_vec - 0.5 * vols**2) * dt
+    asset_paths = np.exp(np.cumsum(drift + corr_shocks, axis=1))
+    port_terminal = asset_paths[:, -1, :] @ w_eq - 1.0
+
+    q05 = float(np.percentile(port_terminal, 5))
+    tail = port_terminal[port_terminal <= q05]
+    var_95_pct = max(0.0, -q05) * 100.0
+    cvar_95_pct = max(0.0, -float(tail.mean())) * 100.0
+
+    return {
+        "tickers": tickers,
+        "corr_matrix": [[round(float(val), 2) for val in row] for row in corr_matrix],
+        "equal_vol_pct": round(port_vol_eq * 100.0, 2),
+        "min_var_vol_pct": round(port_vol_mv * 100.0, 2),
+        "diversification_ratio": div_ratio,
+        "weights_table": [
+            {
+                "ticker": tickers[i],
+                "vol_pct": round(float(vols[i]) * 100.0, 2),
+                "eq_weight_pct": round(float(w_eq[i]) * 100.0, 1),
+                "mv_weight_pct": round(float(w_mv[i]) * 100.0, 1),
+            }
+            for i in range(n_assets)
+        ],
+        "var_95_pct": round(var_95_pct, 2),
+        "cvar_95_pct": round(cvar_95_pct, 2),
+        "var_95_amount": round(float(capital * var_95_pct / 100.0), 2),
+        "cvar_95_amount": round(float(capital * cvar_95_pct / 100.0), 2),
+        "prob_profit": round(float(np.mean(port_terminal > 0.0) * 100.0), 2),
+    }
 
 # Backward-compatible alias.
 run_ml_backtest = run_quant_forecast

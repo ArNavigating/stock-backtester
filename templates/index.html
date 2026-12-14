@@ -11,16 +11,22 @@
         <header class="top-bar">
             <div class="brand">
                 <span class="pulse-dot"></span>
-                <span>HINDSIGHT CAPITAL // V4.0</span>
+                <span>HINDSIGHT CAPITAL <span class="acid">// V4.0</span></span>
             </div>
-            <div class="nav-tags">
-                <span>4-STRATEGY BENCHMARK</span>
-                <span>PERMUTATION AUDIT</span>
-                <span>CVaR + HALF-KELLY</span>
-            </div>
+
+            <nav class="nav-pills" id="topNav">
+                <button type="button" class="nav-pill active" data-tab="terminal">Quant Terminal</button>
+                <button type="button" class="nav-pill" data-tab="portfolio">Portfolio Lab</button>
+                <button type="button" class="nav-pill" data-tab="math">Quant Math</button>
+                <button type="button" class="nav-pill" data-tab="faq">FAQs</button>
+            </nav>
+
+            <button type="button" class="nav-cta" data-tab="portfolio">Portfolio Risk ↗</button>
         </header>
 
+        <div id="view-terminal" class="tab-view active">
         <section class="hero">
+            <canvas id="heroWave"></canvas>
             <div class="kicker">[01] RETAIL RISK &amp; OVERFITTING REALITY-CHECK ENGINE</div>
             <h1>20/20 <span class="acid">HINDSIGHT.</span></h1>
             <p>
@@ -419,9 +425,123 @@
             </div>
         </section>
         {% endif %}
-    </div>
+        </div><!-- End #view-terminal -->
+
+        <!-- TAB 2: PORTFOLIO LAB -->
+        <div id="view-portfolio" class="tab-view">
+            <section class="hero">
+                <div class="kicker">[02] MULTI-ASSET CORRELATION &amp; DIVERSIFICATION ENGINE</div>
+                <h1>PORTFOLIO <span class="acid">LAB.</span></h1>
+                <p>Expose hidden correlation traps across 2–6 stocks, compare Equal-Weight vs. Analytical Minimum-Variance allocations, and measure correlated 95% VaR &amp; CVaR.</p>
+            </section>
+
+            <section class="panel">
+                <div class="panel-header">
+                    <span>// MULTI-ASSET PORTFOLIO DECK</span>
+                    <span class="mono-dim">CHOLESKY CORRELATED GBM</span>
+                </div>
+                <form id="portfolioForm">
+                    <div class="form-grid">
+                        <div class="field span-2">
+                            <label for="portTickers">COMMA-SEPARATED TICKERS (2 TO 6 ASSETS)</label>
+                            <input type="text" id="portTickers" value="RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS" required />
+                            <div class="preset-row" style="margin-top:6px;">
+                                <button type="button" class="port-preset" data-tickers="RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS">NSE Bluechips</button>
+                                <button type="button" class="port-preset" data-tickers="NVDA, AAPL, MSFT, SPY">US Tech + S&amp;P</button>
+                                <button type="button" class="port-preset" data-tickers="NIFTYBEES.NS, GOLDBEES.NS, LIQUIDBEES.NS">India All-Weather</button>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="portCapital">PORTFOLIO CAPITAL</label>
+                            <input type="text" inputmode="decimal" id="portCapital" value="100000" required />
+                        </div>
+                        <div class="field">
+                            <label for="portDays">RISK HORIZON (TRADING DAYS)</label>
+                            <select id="portDays">
+                                <option value="21">21 DAYS // ~1 MONTH</option>
+                                <option value="60" selected>60 DAYS // ~1 QUARTER</option>
+                                <option value="252">252 DAYS // 1 TRADING YEAR</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" class="launch-btn" id="portSubmitBtn">
+                        <span>RUN CORRELATION MATRIX &amp; PORTFOLIO VaR</span>
+                        <span>↗</span>
+                    </button>
+                </form>
+            </section>
+
+            <div id="portfolioResults"></div>
+                    <!-- TAB 3: QUANT MATH -->
+        <div id="view-math" class="tab-view">
+            <section class="hero">
+                <div class="kicker">[03] INSTITUTIONAL RISK &amp; ML ARCHITECTURE</div>
+                <h1>QUANT <span class="acid">MATH.</span></h1>
+                <p>Every model and risk equation running inside <code>api/strategies.py</code>—built with zero look-ahead bias.</p>
+            </section>
+
+            <div class="kpi-grid">
+                <div class="kpi-card highlight">
+                    <span class="kpi-label">01 // CHRONOLOGICAL 70/30 OOS</span>
+                    <span class="kpi-val">Zero Leakage</span>
+                    <p class="muted" style="font-size:0.86rem;line-height:1.55;">Features use only backward-looking windows. Random Forest &amp; HistGradientBoosting train strictly on the oldest 70% of bars and execute on the unseen final 30% with fee drag.</p>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">02 // CIRCULAR-SHIFT PERMUTATION</span>
+                    <span class="kpi-val acid">p-Value Audit</span>
+                    <p class="muted" style="font-size:0.86rem;line-height:1.55;">Rotates your position vector 300 times while keeping market exposure and turnover identical—testing whether entry timing genuinely beat random luck.</p>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">03 // RISKMETRICS EWMA (λ = 0.94)</span>
+                    <span class="kpi-val">Dynamic σ</span>
+                    <p class="muted" style="font-size:0.86rem;line-height:1.55;">Exponentially weights recent variance shocks so sudden volatility spikes immediately widen your Monte Carlo cone instead of getting diluted by old calm periods.</p>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">04 // ML-TILTED GBM + ANTITHETIC Z</span>
+                    <span class="kpi-val acid">Variance Cut 50%</span>
+                    <p class="muted" style="font-size:0.86rem;line-height:1.55;">Simulates paired (Z, -Z) Geometric Brownian Motion paths where annualized drift μ is lightly tilted by the live Random Forest P(Up) probability.</p>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">05 // 95% CVaR (EXPECTED SHORTFALL)</span>
+                    <span class="kpi-val neg-text">Tail Average</span>
+                    <p class="muted" style="font-size:0.86rem;line-height:1.55;">While 95% VaR marks the 5th-percentile loss threshold, CVaR computes the mean loss across all worst-5% crash scenarios—the Basel III institutional standard.</p>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">06 // CONTINUOUS HALF-KELLY</span>
+                    <span class="kpi-val pos">0.5 × (μ / σ²)</span>
+                    <p class="muted" style="font-size:0.86rem;line-height:1.55;">Converts expected drift and variance into an optimal unleveraged capital fraction, halved to cut drawdown volatility in half while retaining 75% of compound growth.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: FAQs -->
+        <div id="view-faq" class="tab-view">
+            <section class="hero">
+                <div class="kicker">[04] FREQUENTLY ASKED QUESTIONS</div>
+                <h1>SYSTEM <span class="acid">FAQS.</span></h1>
+                <p>Key concepts behind backtesting realism, statistical significance, and position sizing.</p>
+            </section>
+
+            <section class="panel">
+                <div class="faq-item">
+                    <h3 class="acid">Why can a strategy with +20% return still fail the Permutation Audit?</h3>
+                    <p class="muted">If a stock rallied +35% during the test window, almost any random long timing makes money. The circular-shift permutation test isolates pure timing skill from passive market drift.</p>
+                </div>
+                <div class="faq-item">
+                    <h3 class="acid">Why does the app recommend Half-Kelly instead of Full Kelly?</h3>
+                    <p class="muted">Full Kelly assumes your future drift (μ) and volatility (σ) estimates have zero estimation error. Institutional desks use Half-Kelly as a practical safety margin against regime shifts.</p>
+                </div>
+                <div class="faq-item">
+                    <h3 class="acid">What does the Diversification Ratio in Portfolio Lab mean?</h3>
+                    <p class="muted">It compares the weighted average volatility of your individual stocks against your combined portfolio volatility. A ratio above 1.25 indicates meaningful correlation reduction; near 1.00 means your stocks move in lockstep.</p>
+                </div>
+            </section>
+        </div>
+    
     <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
+
+
 
 
