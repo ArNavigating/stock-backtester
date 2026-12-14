@@ -203,62 +203,8 @@ def _prob_up(model, X: np.ndarray) -> np.ndarray:
     return model.predict_proba(X)[:, classes.index(1)]
 
 
-# --------------------------------------------------------------------------- #
-# Part 1: out-of-sample ML backtest
-# --------------------------------------------------------------------------- #
-def _simulate_trading(
-    prices: np.ndarray,
-    probs: np.ndarray,
-    capital: float,
-    confidence_threshold: float,
-    fee_rate: float,
-) -> dict:
-    """
-    Vectorized, confidence-filtered, long/flat simulation.
-
-    * p >= threshold         -> be fully invested
-    * p <  1 - threshold     -> be fully in cash
-    * otherwise              -> keep the previous position (hysteresis band)
-
-    Signals are computed from data up to day t's close and executed at that close.
-    Every change of position pays `fee_rate` on the traded notional. No trade is
-    made on the final bar, and any open position is marked to market (not liquidated).
-    """
-    n = len(prices)
-
-    signal = np.full(n, np.nan)
-    signal[probs >= confidence_threshold] = 1.0
-    signal[probs < 1.0 - confidence_threshold] = 0.0
-    pos = pd.Series(signal).ffill().fillna(0.0).to_numpy(dtype=float, copy=True)
-    pos[-1] = pos[-2]  # nothing to gain from trading on the last bar
-
-    prev_pos = np.concatenate(([0.0], pos[:-1]))
-    turnover = np.abs(pos - prev_pos)
-    price_ret = np.concatenate(([0.0], prices[1:] / prices[:-1] - 1.0))
-
-    growth = (1.0 + prev_pos * price_ret) * (1.0 - fee_rate * turnover)
-    equity = capital * np.cumprod(growth)
-
-    # Risk statistics, anchored on the starting capital.
-    curve = np.concatenate(([capital], equity))
-    peak = np.maximum.accumulate(curve)
-    max_drawdown = float(np.min(curve / peak - 1.0) * 100.0)
-
-    daily = curve[1:] / curve[:-1] - 1.0
-    std = float(np.std(daily, ddof=1)) if len(daily) > 1 else 0.0
-    sharpe = float(np.mean(daily) / std * np.sqrt(TRADING_DAYS)) if std > 1e-12 else 0.0
-
-    return {
-        "equity": equity,
-        "trades": int(round(float(turnover.sum()))),
-        "max_drawdown": max_drawdown,
-        "sharpe": sharpe,
-    }
 
 
-# --------------------------------------------------------------------------- #
-# Part 2: Monte Carlo forecast (Geometric Brownian Motion)
-# --------------------------------------------------------------------------- #
 def _ewma_annual_vol(log_returns: np.ndarray, lam: float = EWMA_LAMBDA) -> float:
     """
     RiskMetrics EWMA volatility, annualized:
@@ -272,20 +218,336 @@ def _ewma_annual_vol(log_returns: np.ndarray, lam: float = EWMA_LAMBDA) -> float
     return float(np.sqrt(max(float(var), 0.0) * TRADING_DAYS))
 
 
+
+# =========================================================================== #
+# NEW CONSTANTS  (paste next to your existing constants)
+# =========================================================================== #
+STRATEGIES = ("rf", "ensemble", "sma_cross", "rsi_reversion")
+STRATEGY_LABELS = {
+    "rf": "Random Forest",
+    "ensemble": "Ensemble (RF + GB)",
+    "sma_cross": "SMA Cross (10/30)",
+    "rsi_reversion": "RSI Mean Reversion",
+}
+RSI_BUY, RSI_SELL = 35.0, 65.0
+BB_BUY, BB_SELL = 0.15, 0.85
+PROFIT_FACTOR_CAP = 99.9
+AUDIT_ALPHA = 0.05
+
+
+# =========================================================================== #
+# NEW / UPDATED FUNCTIONS  (replace your old _simulate_trading, _monte_carlo,
+# run_quant_forecast; add _generate_signals and _permutation_audit)
+# =========================================================================== #
+def _ffill_positions(signal: np.ndarray) -> np.ndarray:
+    """Forward-fill a {1, 0, NaN} signal; positions before the first signal are cash (0)."""
+    return pd.Series(signal).ffill().fillna(0.0).to_numpy(dtype=float, copy=True)
+
+
+def _hysteresis_positions(prob: np.ndarray, threshold: float) -> np.ndarray:
+    """p >= t -> 1 (long), p < 1 - t -> 0 (cash), otherwise hold the previous position."""
+    signal = np.full(len(prob), np.nan)
+    signal[prob >= threshold] = 1.0
+    signal[prob < 1.0 - threshold] = 0.0
+    return _ffill_positions(signal)
+
+
+def _generate_signals(
+    strategy: str,
+    train: pd.DataFrame,
+    test: pd.DataFrame,
+    n_estimators: int,
+    confidence_threshold: float,
+    random_state: int,
+    cache: dict | None = None,
+):
+    """
+    Build the long/flat position array for the test window.
+
+    strategy:
+        "rf"            RandomForest P(up) with confidence hysteresis.
+        "ensemble"      0.5 * P_rf + 0.5 * P_gb soft vote with confidence hysteresis.
+        "sma_cross"     long when sma_ratio > 1, else cash.
+        "rsi_reversion" long when rsi_14 < 35 or bb_pct < 0.15; cash when rsi_14 > 65
+                        or bb_pct > 0.85; otherwise hold the previous position.
+
+    `cache` (optional dict) lets repeated calls reuse the fitted models, so scoring
+    all four strategies fits each model only once.
+
+    Returns (pos_array, rf_model, rf_acc, gb_acc). Accuracies are out-of-sample
+    direction accuracies at a 0.5 cutoff, regardless of the chosen strategy.
+    """
+    strategy = str(strategy).strip().lower()
+    if strategy not in STRATEGIES:
+        raise ValueError(f"strategy must be one of {list(STRATEGIES)}.")
+    cache = {} if cache is None else cache
+
+    X_test = test[FEATURE_COLUMNS].to_numpy()
+    if "rf" not in cache:
+        X_train = train[FEATURE_COLUMNS].to_numpy()
+        y_train = train["target"].to_numpy()
+        y_test = test["target"].to_numpy()
+        rf = _make_rf(n_estimators, random_state).fit(X_train, y_train)
+        gb = _make_gb(n_estimators, random_state).fit(X_train, y_train)
+        p_rf, p_gb = _prob_up(rf, X_test), _prob_up(gb, X_test)
+        cache.update(
+            rf=rf,
+            p_rf=p_rf,
+            p_gb=p_gb,
+            rf_acc=float(accuracy_score(y_test, (p_rf >= 0.5).astype(int))),
+            gb_acc=float(accuracy_score(y_test, (p_gb >= 0.5).astype(int))),
+        )
+
+    if strategy == "rf":
+        pos = _hysteresis_positions(cache["p_rf"], confidence_threshold)
+    elif strategy == "ensemble":
+        blend = 0.5 * cache["p_rf"] + 0.5 * cache["p_gb"]
+        pos = _hysteresis_positions(blend, confidence_threshold)
+    elif strategy == "sma_cross":
+        pos = np.where(test["sma_ratio"].to_numpy() > 1.0, 1.0, 0.0)
+    else:  # rsi_reversion
+        rsi = test["rsi_14"].to_numpy()
+        bb = test["bb_pct"].to_numpy()
+        signal = np.full(len(test), np.nan)
+        signal[(rsi < RSI_BUY) | (bb < BB_BUY)] = 1.0
+        signal[(rsi > RSI_SELL) | (bb > BB_SELL)] = 0.0  # exit wins any conflict
+        pos = _ffill_positions(signal)
+
+    return pos, cache["rf"], cache["rf_acc"], cache["gb_acc"]
+
+
+def _simulate_trading(
+    prices: np.ndarray,
+    pos: np.ndarray,
+    dates: list,
+    capital: float,
+    fee_rate: float,
+) -> dict:
+    """
+    Vectorized long/flat simulation of a position array (decided and executed at each close).
+
+    Equity compounds `(1 + held_pos * price_ret) * (1 - fee_rate * |trade|)` per bar.
+    No trade is made on the final bar; an open position is marked to market.
+
+    Round-trip P&L is exactly equity-after-exit minus equity-before-entry, so it is net
+    of both fees. win_rate / profit_factor use CLOSED round trips only (the open trade, if
+    any, appears in trade_log with status "OPEN").
+    """
+    prices = np.asarray(prices, dtype=float)
+    n = len(prices)
+    pos = (np.asarray(pos, dtype=float) > 0.5).astype(float)
+    if n >= 2:
+        pos[-1] = pos[-2]
+
+    prev_pos = np.concatenate(([0.0], pos[:-1]))
+    turnover = np.abs(pos - prev_pos)
+    price_ret = np.concatenate(([0.0], prices[1:] / prices[:-1] - 1.0))
+
+    gross_growth = 1.0 + prev_pos * price_ret
+    equity = capital * np.cumprod(gross_growth * (1.0 - fee_rate * turnover))
+    gross_equity = capital * np.cumprod(gross_growth)
+
+    strategy_return = float((equity[-1] / capital - 1.0) * 100.0)
+    gross_return = float((gross_equity[-1] / capital - 1.0) * 100.0)
+
+    # Risk statistics, anchored on the starting capital.
+    curve = np.concatenate(([capital], equity))
+    peak = np.maximum.accumulate(curve)
+    max_drawdown = float(np.min(curve / peak - 1.0) * 100.0)
+    daily = curve[1:] / curve[:-1] - 1.0
+    std = float(np.std(daily, ddof=1)) if len(daily) > 1 else 0.0
+    sharpe = float(np.mean(daily) / std * np.sqrt(TRADING_DAYS)) if std > 1e-12 else 0.0
+
+    # ---- Trades ----
+    date_str = [str(d) for d in dates]
+    entries = np.flatnonzero((pos > 0.5) & (prev_pos < 0.5))
+    exits = np.flatnonzero((pos < 0.5) & (prev_pos > 0.5))
+
+    markers = [
+        {
+            "idx": int(i),
+            "date": date_str[i],
+            "side": side,
+            "price": round(float(prices[i]), 2),
+            "equity": round(float(equity[i]), 2),
+        }
+        for side, arr in (("BUY", entries), ("SELL", exits))
+        for i in arr
+    ]
+    markers.sort(key=lambda m: m["idx"])
+
+    trade_log: list = []
+    win_rate, profit_factor = 0.0, 0.0
+    k = len(entries)
+    if k:
+        exit_idx = np.concatenate((exits, [n - 1]))[:k].astype(int)  # open trade ends at last bar
+        is_open = np.arange(k) >= len(exits)
+        eq_in, eq_out = curve[entries], curve[exit_idx + 1]  # curve[i] = equity before bar i
+        pnl_abs = eq_out - eq_in
+        pnl_pct = pnl_abs / eq_in * 100.0
+        try:
+            ts = pd.to_datetime(pd.Index(date_str))
+            held_days = [int(d) for d in (ts[exit_idx] - ts[entries]).days]
+        except (ValueError, TypeError):
+            held_days = [int(d) for d in (exit_idx - entries)]
+
+        for j in range(k - 1, -1, -1):  # newest first
+            trade_log.append(
+                {
+                    "entry_date": date_str[entries[j]],
+                    "exit_date": date_str[exit_idx[j]],
+                    "days": held_days[j],
+                    "entry_price": round(float(prices[entries[j]]), 2),
+                    "exit_price": round(float(prices[exit_idx[j]]), 2),
+                    "pnl_pct": round(float(pnl_pct[j]), 2),
+                    "pnl_abs": round(float(pnl_abs[j]), 2),
+                    "status": "OPEN" if is_open[j] else "CLOSED",
+                }
+            )
+
+        closed = pnl_abs[~is_open]
+        if len(closed):
+            win_rate = float(np.mean(closed > 0.0) * 100.0)
+            gross_wins = float(closed[closed > 0.0].sum())
+            gross_losses = float(-closed[closed < 0.0].sum())
+            if gross_losses > 1e-12:
+                profit_factor = min(gross_wins / gross_losses, PROFIT_FACTOR_CAP)
+            elif gross_wins > 0.0:
+                profit_factor = PROFIT_FACTOR_CAP
+
+    return {
+        "equity": equity,
+        "pos": pos,
+        "price_ret": price_ret,
+        "trades": int(len(entries) + len(exits)),
+        "max_drawdown": max_drawdown,
+        "sharpe": sharpe,
+        "strategy_return": strategy_return,
+        "gross_return": gross_return,
+        "fee_drag_pct": gross_return - strategy_return,
+        "win_rate": win_rate,
+        "profit_factor": float(profit_factor),
+        "trade_markers": markers,
+        "trade_log": trade_log,
+    }
+
+
+def _permutation_audit(
+    price_ret: np.ndarray,
+    pos: np.ndarray,
+    actual_sharpe: float,
+    random_state: int,
+    n_perms: int = 300,
+    fee_rate: float = 0.0,
+) -> dict:
+    """
+    Circular-shift permutation test ("was it luck?").
+
+    The position array is rotated by random offsets (keeping its time-in-market,
+    holding periods and turnover intact) while prices stay put, which destroys any
+    genuine timing skill. Each shifted strategy is scored with the same net-of-fee
+    Sharpe formula. One-sided p-value (Phipson-Smyth, add-one):
+        p = (1 + #{null Sharpe >= actual}) / (1 + n_null)
+    Offsets within 5% of the sample length of zero are excluded, because positions are
+    autocorrelated and tiny shifts would nearly replicate the real strategy.
+    If fewer distinct offsets exist than `n_perms`, all of them are used (exact test).
+    """
+    price_ret = np.asarray(price_ret, dtype=float)
+    pos = (np.asarray(pos, dtype=float) > 0.5).astype(float)
+    n = len(pos)
+    n_perms = max(int(n_perms), 1)
+
+    if n < 10 or float(np.ptp(pos)) == 0.0:
+        return {
+            "p_value": 1.0,
+            "defeated_luck": False,
+            "audit_verdict": (
+                "The strategy never changed position in the test window, so there is no "
+                "timing decision to audit. Its result simply mirrors the market while invested."
+            ),
+            "n_perms": 0,
+            "null_sharpe_95": 0.0,
+        }
+
+    lo = max(1, int(0.05 * n))
+    hi = n - lo
+    if hi < lo:
+        lo, hi = 1, n - 1
+    candidates = np.arange(lo, hi + 1)
+    rng = np.random.default_rng(random_state)
+    offsets = (
+        rng.choice(candidates, size=n_perms, replace=False)
+        if len(candidates) > n_perms
+        else candidates
+    )
+
+    idx = (np.arange(n)[None, :] - offsets[:, None]) % n
+    shifted = pos[idx]                              # (n_perms, n) rotated decisions
+    held = np.roll(shifted, 1, axis=1)              # position carried into each bar
+    turn = np.abs(shifted - held)
+    daily = (1.0 + held * price_ret[None, :]) * (1.0 - fee_rate * turn) - 1.0
+
+    mean = daily.mean(axis=1)
+    std = daily.std(axis=1, ddof=1)
+    safe_std = np.where(std > 1e-12, std, 1.0)
+    null = np.where(std > 1e-12, mean / safe_std * np.sqrt(TRADING_DAYS), 0.0)
+
+    m = len(null)
+    beat = int(np.sum(null >= actual_sharpe - 1e-9))
+    p_value = (1.0 + beat) / (1.0 + m)
+    defeated = bool(p_value < AUDIT_ALPHA)
+
+    if p_value < 0.01:
+        verdict = (
+            f"Strong evidence of skill: only {beat} of {m} randomly re-timed versions of this "
+            f"strategy matched its Sharpe ratio (p = {p_value:.3f}). The edge is very unlikely to be luck."
+        )
+    elif defeated:
+        verdict = (
+            f"Moderate evidence of skill: {beat} of {m} randomly re-timed versions matched its "
+            f"Sharpe ratio (p = {p_value:.3f}). Promising, but confirm on more data."
+        )
+    elif p_value < 0.20:
+        verdict = (
+            f"Inconclusive: {beat} of {m} random re-timings did as well (p = {p_value:.3f}). "
+            f"The result could plausibly be luck."
+        )
+    else:
+        verdict = (
+            f"No evidence of skill: {beat} of {m} random re-timings did as well or better "
+            f"(p = {p_value:.3f}). This performance looks like luck or simple market exposure."
+        )
+    if defeated and actual_sharpe <= 0.0:
+        verdict += " Note: it still lost money in absolute terms; it merely beat random timing."
+
+    return {
+        "p_value": round(float(p_value), 4),
+        "defeated_luck": defeated,
+        "audit_verdict": verdict,
+        "n_perms": int(m),
+        "null_sharpe_95": round(float(np.percentile(null, 95)), 2),
+    }
+
+
 def _monte_carlo(
     close: pd.Series,
     p_up: float,
     forecast_days: int,
     n_sims: int,
     random_state: int,
+    capital: float,
 ) -> dict:
     """
     Simulate GBM paths:  S_{t+dt} = S_t * exp((mu - 0.5*sigma^2)*dt + sigma*sqrt(dt)*Z)
 
-    mu is chosen so that the per-step log drift equals the (ML-tilted) annualized
-    mean log return, i.e. mu = mean_log_return * 252 + tilt + 0.5 * sigma^2.
-    This avoids double-counting the volatility drag in the (mu - 0.5*sigma^2) term.
-    Antithetic variates (Z, -Z) halve the Monte Carlo noise.
+    mu is set so the per-step log drift equals the (ML-tilted) annualized mean log return:
+    mu = mean_log_return * 252 + tilt + 0.5 * sigma^2. Antithetic variates (Z, -Z) are used.
+
+    Risk outputs (horizon = forecast_days, measured on terminal return):
+        var_95_pct / cvar_95_pct   loss at the 5th percentile / mean loss beyond it (percent)
+        var_95_amount / cvar_95_amount   the same applied to `capital`
+        full_kelly_pct   continuous Kelly mu / sigma^2, clipped to [0, 100] (no leverage/shorting)
+        half_kelly_pct   half of that; recommended_capital / recommended_shares size a position on it
     """
     s0 = float(close.iloc[-1])
     log_ret = np.diff(np.log(close.to_numpy(dtype=float)))
@@ -296,10 +558,8 @@ def _monte_carlo(
     if not np.isfinite(sigma):
         sigma = 0.0
 
-    # Slight ML tilt: bounded by +/- 0.5 * ML_TILT_SCALE * sigma at p_up in {0, 1}.
     tilt = (p_up - 0.5) * sigma * ML_TILT_SCALE
-    mu_log_tilted = mu_log + tilt
-    mu = mu_log_tilted + 0.5 * sigma**2  # arithmetic drift used in the GBM formula
+    mu = mu_log + tilt + 0.5 * sigma**2
 
     dt = 1.0 / TRADING_DAYS
     rng = np.random.default_rng(random_state)
@@ -315,16 +575,21 @@ def _monte_carlo(
 
     terminal_ret = paths[:, -1] / s0 - 1.0
     prob_profit = float(np.mean(terminal_ret > 0.0) * 100.0)
-    var_95_pct = float(max(0.0, -np.percentile(terminal_ret, 5)) * 100.0)
+    q05 = float(np.percentile(terminal_ret, 5))
+    tail = terminal_ret[terminal_ret <= q05]  # never empty: the minimum is always <= q05
+    var_pct = max(0.0, -q05) * 100.0
+    cvar_pct = max(0.0, -float(tail.mean())) * 100.0
 
-    # Continuous-time Kelly (risk-free rate 0, long-only, no leverage): f* = mu / sigma^2.
     if sigma**2 < 1e-12:
         kelly = 1.0 if mu > 0.0 else 0.0
     else:
         kelly = float(np.clip(mu / sigma**2, 0.0, 1.0))
+    half_kelly = kelly / 2.0
+    recommended_capital = capital * half_kelly
 
-    last_date = close.index[-1]
-    forecast_idx = pd.bdate_range(start=last_date + pd.offsets.BDay(1), periods=forecast_days)
+    forecast_idx = pd.bdate_range(
+        start=close.index[-1] + pd.offsets.BDay(1), periods=forecast_days
+    )
 
     return {
         "forecast_dates": [d.strftime("%Y-%m-%d") for d in forecast_idx],
@@ -332,16 +597,20 @@ def _monte_carlo(
         "mc_bull_95": [round(float(x), 2) for x in bull],
         "mc_bear_5": [round(float(x), 2) for x in bear],
         "prob_profit": round(prob_profit, 2),
-        "var_95_pct": round(var_95_pct, 2),
+        "var_95_pct": round(var_pct, 2),
+        "cvar_95_pct": round(cvar_pct, 2),
+        "var_95_amount": round(float(capital * var_pct / 100.0), 2),
+        "cvar_95_amount": round(float(capital * cvar_pct / 100.0), 2),
         "kelly_fraction": round(kelly, 4),
+        "full_kelly_pct": round(kelly * 100.0, 2),
+        "half_kelly_pct": round(half_kelly * 100.0, 2),
+        "recommended_capital": round(float(recommended_capital), 2),
+        "recommended_shares": int(recommended_capital // s0),
         "mu_annual": round(float(mu), 4),
         "sigma_annual": round(float(sigma), 4),
     }
 
 
-# --------------------------------------------------------------------------- #
-# Orchestrator
-# --------------------------------------------------------------------------- #
 def run_quant_forecast(
     df: pd.DataFrame,
     capital: float,
@@ -351,35 +620,26 @@ def run_quant_forecast(
     confidence_threshold: float = 0.53,
     fee_pct: float = 0.05,
     random_state: int = 42,
+    strategy: str = "rf",
 ) -> dict:
     """
-    Run the out-of-sample ML backtest and the Monte Carlo future forecast.
+    Out-of-sample strategy backtest (chronological 70/30 split) + Monte Carlo forecast.
 
-    Parameters
-    ----------
-    df : yfinance OHLCV DataFrame (single- or multi-level columns).
-    capital : starting cash (> 0).
-    forecast_days : future business days to simulate.
-    n_sims : number of Monte Carlo paths.
-    n_estimators : trees (Random Forest) / boosting iterations (HistGradientBoosting).
-    confidence_threshold : in [0.5, 1). Buy when P(up) >= t, go to cash when P(up) < 1 - t.
-    fee_pct : transaction fee per trade, in percent of traded notional.
-    random_state : seed for models and simulation.
+    strategy: "rf" | "ensemble" | "sma_cross" | "rsi_reversion".
 
-    Returns
-    -------
-    Backtest keys: final_value, strategy_return, buy_hold_return, sharpe_ratio,
-        max_drawdown, trades, accuracy, gb_accuracy, importances, dates,
-        equity_curve, buy_hold_curve.
+    Backtest keys: final_value, strategy_return, gross_return, fee_drag_pct,
+        buy_hold_return, sharpe_ratio, max_drawdown, trades, win_rate, profit_factor,
+        accuracy, gb_accuracy, importances, dates, equity_curve, buy_hold_curve,
+        trade_markers, trade_log, strategy, strategy_label, strategy_comparison.
+    Audit keys: p_value, defeated_luck, audit_verdict, n_perms, null_sharpe_95.
     Forecast keys: forecast_dates, mc_median, mc_bull_95, mc_bear_5, prob_profit,
-        var_95_pct, kelly_fraction, plus diagnostics ml_prob_up, mu_annual, sigma_annual.
+        var_95_pct, cvar_95_pct, var_95_amount, cvar_95_amount, kelly_fraction,
+        full_kelly_pct, half_kelly_pct, recommended_capital, recommended_shares,
+        ml_prob_up, mu_annual, sigma_annual.
 
-    Notes
-    -----
-    * The backtest uses models trained ONLY on the first 70% of labeled rows.
-    * The live up-probability that tilts the Monte Carlo drift comes from a Random
-      Forest refit on all labeled rows and evaluated on the latest bar's features.
-    * buy_hold_return is the gross price return over the test window (no fees).
+    Percent-valued fields are in percent; accuracy, gb_accuracy and kelly_fraction are fractions.
+    Note: accuracy/gb_accuracy/importances always describe the ML models, whichever strategy is
+    selected. All returned values are native Python types.
     """
     # ---- Input validation ----
     try:
@@ -399,6 +659,9 @@ def run_quant_forecast(
         raise ValueError(f"n_sims must be between 2 and {MAX_SIMS}.")
     if n_estimators < 1:
         raise ValueError("n_estimators must be at least 1.")
+    strategy = str(strategy).strip().lower()
+    if strategy not in STRATEGIES:
+        raise ValueError(f"strategy must be one of {list(STRATEGIES)}.")
 
     # ---- Data & features ----
     data = _prepare_ohlcv(df)
@@ -410,8 +673,7 @@ def run_quant_forecast(
     close = data["Close"]
     feats = _build_features(data)
 
-    # Label: 1 if tomorrow's close > today's close. The final bar has no label.
-    next_close = close.shift(-1)
+    next_close = close.shift(-1)  # label: 1 if tomorrow's close > today's; last bar unlabeled
     labeled = next_close.notna()
     dataset = feats.loc[labeled].copy()
     dataset["target"] = (next_close[labeled] > close[labeled]).astype(int)
@@ -421,23 +683,27 @@ def run_quant_forecast(
     if len(dataset) < MIN_DATASET_ROWS:
         raise ValueError("Insufficient clean rows after indicator warm-up.")
 
-    # ---- Chronological 70/30 split (no shuffling) ----
-    split = int(len(dataset) * TRAIN_FRACTION)
+    split = int(len(dataset) * TRAIN_FRACTION)  # chronological split, never shuffled
     train, test = dataset.iloc[:split], dataset.iloc[split:]
     if len(test) < MIN_TEST_ROWS:
         raise ValueError("Out-of-sample window is too short; supply more history.")
     if train["target"].nunique() < 2:
         raise ValueError("Training split has only one target class; try another period.")
 
-    X_train, y_train = train[FEATURE_COLUMNS].to_numpy(), train["target"].to_numpy()
-    X_test, y_test = test[FEATURE_COLUMNS].to_numpy(), test["target"].to_numpy()
+    prices = test["close"].to_numpy(dtype=float)
+    dates = [d.strftime("%Y-%m-%d") for d in test.index]
+    fee_rate = float(fee_pct) / 100.0
+    threshold = float(confidence_threshold)
 
-    rf = _make_rf(n_estimators, random_state).fit(X_train, y_train)
-    gb = _make_gb(n_estimators, random_state).fit(X_train, y_train)
-
-    probs = _prob_up(rf, X_test)
-    accuracy = float(accuracy_score(y_test, (probs >= 0.5).astype(int)))
-    gb_accuracy = float(accuracy_score(y_test, gb.predict(X_test)))
+    # ---- Signals, simulation and audit for the selected strategy ----
+    cache: dict = {}
+    pos, rf, rf_acc, gb_acc = _generate_signals(
+        strategy, train, test, n_estimators, threshold, random_state, cache
+    )
+    sim = _simulate_trading(prices, pos, dates, capital, fee_rate)
+    audit = _permutation_audit(
+        sim["price_ret"], sim["pos"], sim["sharpe"], random_state, fee_rate=fee_rate
+    )
 
     importances = sorted(
         (
@@ -448,17 +714,32 @@ def run_quant_forecast(
         reverse=True,
     )
 
-    # ---- Trading simulation ----
-    prices = test["close"].to_numpy(dtype=float)
-    sim = _simulate_trading(prices, probs, capital, float(confidence_threshold), fee_pct / 100.0)
+    # ---- Head-to-head comparison on the identical test split ----
+    def _row(key: str, name: str, s: dict, selected: bool) -> dict:
+        return {
+            "key": key,
+            "name": name,
+            "return_pct": round(float(s["strategy_return"]), 2),
+            "sharpe": round(float(s["sharpe"]), 2),
+            "max_drawdown": round(float(s["max_drawdown"]), 2),
+            "trades": int(s["trades"]),
+            "selected": bool(selected),
+        }
 
-    equity = sim["equity"]
-    final_value = float(equity[-1])
-    strategy_return = (final_value / capital - 1.0) * 100.0
-    buy_hold_return = (prices[-1] / prices[0] - 1.0) * 100.0
-    buy_hold_curve = capital * prices / prices[0]
+    comparison = []
+    for key in STRATEGIES:
+        if key == strategy:
+            s = sim
+        else:
+            pos_k, _, _, _ = _generate_signals(
+                key, train, test, n_estimators, threshold, random_state, cache
+            )
+            s = _simulate_trading(prices, pos_k, dates, capital, fee_rate)
+        comparison.append(_row(key, STRATEGY_LABELS[key], s, key == strategy))
+    buy_hold = _simulate_trading(prices, np.ones(len(prices)), dates, capital, 0.0)
+    comparison.append(_row("buy_hold", "Buy & Hold", buy_hold, False))
 
-    # ---- Live ML signal for the Monte Carlo tilt ----
+    # ---- Live ML signal (RF refit on all labeled rows) to tilt the Monte Carlo drift ----
     p_up = 0.5
     latest = feats.iloc[[-1]][FEATURE_COLUMNS]
     if np.isfinite(latest.to_numpy()).all():
@@ -467,23 +748,34 @@ def run_quant_forecast(
         )
         p_up = float(_prob_up(live_rf, latest.to_numpy())[0])
 
-    forecast = _monte_carlo(close, p_up, forecast_days, n_sims, random_state)
+    forecast = _monte_carlo(close, p_up, forecast_days, n_sims, random_state, capital)
 
+    equity = sim["equity"]
     result = {
-        "final_value": round(final_value, 2),
-        "strategy_return": round(float(strategy_return), 2),
-        "buy_hold_return": round(float(buy_hold_return), 2),
+        "strategy": strategy,
+        "strategy_label": STRATEGY_LABELS[strategy],
+        "final_value": round(float(equity[-1]), 2),
+        "strategy_return": round(sim["strategy_return"], 2),
+        "gross_return": round(sim["gross_return"], 2),
+        "fee_drag_pct": round(sim["fee_drag_pct"], 2),
+        "buy_hold_return": round(float((prices[-1] / prices[0] - 1.0) * 100.0), 2),
         "sharpe_ratio": round(sim["sharpe"], 2),
         "max_drawdown": round(sim["max_drawdown"], 2),
         "trades": int(sim["trades"]),
-        "accuracy": round(accuracy, 4),
-        "gb_accuracy": round(gb_accuracy, 4),
+        "win_rate": round(sim["win_rate"], 2),
+        "profit_factor": round(sim["profit_factor"], 2),
+        "accuracy": round(rf_acc, 4),
+        "gb_accuracy": round(gb_acc, 4),
         "importances": importances,
-        "dates": [d.strftime("%Y-%m-%d") for d in test.index],
+        "dates": dates,
         "equity_curve": [round(float(x), 2) for x in equity],
-        "buy_hold_curve": [round(float(x), 2) for x in buy_hold_curve],
+        "buy_hold_curve": [round(float(x), 2) for x in capital * prices / prices[0]],
+        "trade_markers": sim["trade_markers"],
+        "trade_log": sim["trade_log"],
+        "strategy_comparison": comparison,
         "ml_prob_up": round(p_up, 4),
     }
+    result.update(audit)
     result.update(forecast)
     return result
 

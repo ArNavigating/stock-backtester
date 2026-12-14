@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HINDSIGHT CAPITAL // V3.0 QUANT TELEMETRY</title>
+    <title>HINDSIGHT CAPITAL // V4.0 RISK &amp; ALPHA ENGINE</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
@@ -11,27 +11,27 @@
         <header class="top-bar">
             <div class="brand">
                 <span class="pulse-dot"></span>
-                <span>HINDSIGHT CAPITAL // V3.0</span>
+                <span>HINDSIGHT CAPITAL // V4.0</span>
             </div>
             <div class="nav-tags">
-                <span>ENGINE: RF + HIST-GB + GBM</span>
-                <span>SPLIT: 70/30 OOS</span>
-                <span>VOL: RISKMETRICS EWMA</span>
+                <span>4-STRATEGY BENCHMARK</span>
+                <span>PERMUTATION AUDIT</span>
+                <span>CVaR + HALF-KELLY</span>
             </div>
         </header>
 
         <section class="hero">
-            <div class="kicker">[01] ALGORITHMIC EXECUTION &amp; STOCHASTIC RISK LAB</div>
+            <div class="kicker">[01] RETAIL RISK &amp; OVERFITTING REALITY-CHECK ENGINE</div>
             <h1>20/20 <span class="acid">HINDSIGHT.</span></h1>
             <p>
-                Train an out-of-sample Random Forest &amp; Gradient Boosting ensemble on institutional volume, volatility, and momentum telemetry—then project ML-tilted Geometric Brownian Motion paths with 95% VaR and Kelly sizing.
+                Pit ML ensembles against classic rules-based strategies on unseen out-of-sample data, audit whether alpha beats random luck via permutation testing, and size positions with Half-Kelly &amp; 95% CVaR.
             </p>
         </section>
 
         <section class="panel">
             <div class="panel-header">
                 <span>// SIMULATION PARAMETERS INPUT_DECK</span>
-                <span class="mono-dim">8 OHLCV FACTORS + MONTE CARLO</span>
+                <span class="mono-dim">CHRONOLOGICAL 70/30 OOS</span>
             </div>
 
             <form method="POST" id="backtestForm">
@@ -63,6 +63,17 @@
                     </div>
 
                     <div class="field">
+                        <label for="strategy">ACTIVE TRADING STRATEGY</label>
+                        <select id="strategy" name="strategy">
+                            <option value="rf" {% if form.strategy == 'rf' %}selected{% endif %}>RANDOM FOREST CLASSIFIER (ML)</option>
+                            <option value="ensemble" {% if form.strategy == 'ensemble' %}selected{% endif %}>ENSEMBLE BLEND (RF + HIST-GB)</option>
+                            <option value="sma_cross" {% if form.strategy == 'sma_cross' %}selected{% endif %}>SMA 10/30 TREND CROSSOVER</option>
+                            <option value="rsi_reversion" {% if form.strategy == 'rsi_reversion' %}selected{% endif %}>RSI + BOLLINGER MEAN REVERSION</option>
+                        </select>
+                        <div class="field-hint">All 4 strategies are benchmarked head-to-head below.</div>
+                    </div>
+
+                    <div class="field">
                         <label for="period">DATA HORIZON</label>
                         <select id="period" name="period">
                             <option value="1y" {% if form.period == '1y' %}selected{% endif %}>1Y // ~250 SESSIONS</option>
@@ -83,9 +94,8 @@
                         </div>
                     </div>
 
-
                     <div class="field">
-                        <label for="n_estimators">ENSEMBLE DEPTH</label>
+                        <label for="n_estimators">ML ENSEMBLE DEPTH</label>
                         <select id="n_estimators" name="n_estimators">
                             <option value="100" {% if form.n_estimators == 100 %}selected{% endif %}>100 TREES // LOW LATENCY</option>
                             <option value="200" {% if form.n_estimators == 200 %}selected{% endif %}>200 TREES // BALANCED</option>
@@ -94,13 +104,13 @@
                     </div>
 
                     <div class="field">
-                        <label for="confidence">SIGNAL CONVICTION THRESHOLD: <span class="acid" id="confVal">{{ form.confidence|int }}%</span></label>
+                        <label for="confidence">ML CONVICTION THRESHOLD: <span class="acid" id="confVal">{{ form.confidence|int }}%</span></label>
                         <input type="range" id="confidence" name="confidence" min="50" max="70" step="1" value="{{ form.confidence|int }}" />
                     </div>
 
                     <div class="field">
                         <label for="fee_pct">BROKERAGE + SLIPPAGE (% PER ORDER)</label>
-                        <input type="text" inputmode="decimal" id="fee_pct" name="fee_pct" value="{{ form.fee_pct }}" min="0" max="5" step="0.01" required />
+                        <input type="text" inputmode="decimal" id="fee_pct" name="fee_pct" value="{{ form.fee_pct }}" required />
                     </div>
 
                     <div class="field">
@@ -113,7 +123,7 @@
                         </select>
                     </div>
 
-                    <div class="field">
+                    <div class="field span-2">
                         <label for="n_sims">MONTE CARLO PATHS (ANTITHETIC GBM)</label>
                         <select id="n_sims" name="n_sims">
                             <option value="500" {% if form.n_sims == 500 %}selected{% endif %}>500 PATHS // FAST</option>
@@ -125,7 +135,7 @@
                 </div>
 
                 <button type="submit" class="launch-btn" id="submitBtn">
-                    <span>LAUNCH BACKTEST &amp; MONTE CARLO SIMULATION</span>
+                    <span>LAUNCH QUANT AUDIT &amp; MONTE CARLO SIMULATION</span>
                     <span>↗</span>
                 </button>
             </form>
@@ -136,21 +146,39 @@
             [!] SYSTEM ALERT: {{ error }}
         </section>
         {% endif %}
-                {% if results %}
+        {% if results %}
+        <section class="panel audit-panel {{ 'audit-pass' if results.defeated_luck else 'audit-warn' }}">
+            <div class="panel-header">
+                <span>// STATISTICAL REALITY-CHECK: PERMUTATION OVERFITTING AUDIT ({{ results.n_perms }} RANDOM SHIFTS)</span>
+                <span class="verdict {{ 'win' if results.defeated_luck else 'loss' }}">
+                    p-VALUE: {{ "%.4f"|format(results.p_value) }} {{ "// STATISTICALLY SIGNIFICANT" if results.defeated_luck else "// HIGH OVERFIT RISK" }}
+                </span>
+            </div>
+            <p class="audit-text">{{ results.audit_verdict }}</p>
+            <div class="audit-meta">
+                <span>ACTIVE STRATEGY SHARPE: <strong class="acid">{{ results.sharpe_ratio }}</strong></span>
+                <span>95TH PERCENTILE RANDOM LUCK SHARPE: <strong>{{ results.null_sharpe_95 }}</strong></span>
+                <span>FEE &amp; FRICTION DRAG: <strong class="neg-text">-{{ results.fee_drag_pct }}%</strong> (GROSS: {{ results.gross_return }}%)</span>
+            </div>
+        </section>
+
         <section class="panel">
             <div class="panel-header">
-                <span>// OOS BACKTEST TELEMETRY: {{ results.ticker }} ({{ results.period }}) — SPOT {{ results.currency }}{{ results.last_price }}</span>
-                <span class="verdict {{ 'win' if results.beat_market else 'loss' }}">
-                    {{ "ALPHA GENERATED" if results.beat_market else "BENCHMARK LED" }}
-                </span>
+                <span>// OOS BACKTEST: {{ results.ticker }} [{{ results.strategy_label|upper }}] — SPOT {{ results.currency }}{{ results.last_price }}</span>
+                <div class="header-actions">
+                    <button type="button" id="exportCsvBtn" class="export-btn">⬇ EXPORT TEARSHEET (.CSV)</button>
+                    <span class="verdict {{ 'win' if results.beat_market else 'loss' }}">
+                        {{ "ALPHA GENERATED" if results.beat_market else "BENCHMARK LED" }}
+                    </span>
+                </div>
             </div>
 
             <div class="kpi-grid">
                 <div class="kpi-card highlight">
-                    <span class="kpi-label">ML FINAL EQUITY</span>
+                    <span class="kpi-label">NET STRATEGY EQUITY</span>
                     <span class="kpi-val">{{ results.currency }}{{ results.final_value }}</span>
                     <span class="kpi-delta {{ 'pos' if results.strategy_return >= 0 else 'neg' }}">
-                        {{ "+" if results.strategy_return > 0 else "" }}{{ results.strategy_return }}% RETURN
+                        {{ "+" if results.strategy_return > 0 else "" }}{{ results.strategy_return }}% NET ({{ "+" if results.alpha > 0 else "" }}{{ results.alpha }}% ALPHA)
                     </span>
                 </div>
 
@@ -158,42 +186,42 @@
                     <span class="kpi-label">BUY &amp; HOLD BENCHMARK</span>
                     <span class="kpi-val">{{ results.currency }}{{ results.buy_hold_value }}</span>
                     <span class="kpi-delta {{ 'pos' if results.buy_hold_return >= 0 else 'neg' }}">
-                        {{ "+" if results.buy_hold_return > 0 else "" }}{{ results.buy_hold_return }}% RETURN
+                        {{ "+" if results.buy_hold_return > 0 else "" }}{{ results.buy_hold_return }}% PASSIVE RETURN
                     </span>
                 </div>
 
                 <div class="kpi-card">
-                    <span class="kpi-label">NET ALPHA</span>
-                    <span class="kpi-val {{ 'pos' if results.alpha >= 0 else 'neg' }}">
-                        {{ "+" if results.alpha > 0 else "" }}{{ results.alpha }}%
-                    </span>
-                    <span class="kpi-delta muted">VS. PASSIVE HOLD</span>
+                    <span class="kpi-label">SHARPE / MAX DRAWDOWN</span>
+                    <span class="kpi-val">{{ results.sharpe_ratio }} <span class="muted">/</span> <span class="neg-text">{{ results.max_drawdown }}%</span></span>
+                    <span class="kpi-delta muted">RISK-ADJUSTED / PEAK DROP</span>
                 </div>
 
                 <div class="kpi-card">
-                    <span class="kpi-label">SHARPE RATIO</span>
-                    <span class="kpi-val">{{ results.sharpe_ratio }}</span>
-                    <span class="kpi-delta muted">ANNUALIZED RISK-ADJUSTED</span>
+                    <span class="kpi-label">WIN RATE &amp; PROFIT FACTOR</span>
+                    <span class="kpi-val">{{ results.win_rate }}% <span class="muted">/</span> <span class="acid">{{ results.profit_factor }}x</span></span>
+                    <span class="kpi-delta muted">{{ results.trades }} TOTAL ORDERS</span>
                 </div>
 
                 <div class="kpi-card">
-                    <span class="kpi-label">MAX DRAWDOWN</span>
-                    <span class="kpi-val neg-text">{{ results.max_drawdown }}%</span>
-                    <span class="kpi-delta muted">PEAK-TO-TROUGH DROP</span>
-                </div>
-
-                <div class="kpi-card">
-                    <span class="kpi-label">OOS HIT RATE (RF / GB)</span>
+                    <span class="kpi-label">ML DIRECTION HIT RATE</span>
                     <span class="kpi-val">{{ results.accuracy_pct }}% / {{ results.gb_accuracy_pct }}%</span>
-                    <span class="kpi-delta muted">{{ results.trades }} EXECUTED TRADES</span>
+                    <span class="kpi-delta muted">RF vs. HIST-GRADIENT BOOST</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">TRANSACTION FEE DRAG</span>
+                    <span class="kpi-val neg-text">-{{ results.fee_drag_pct }}%</span>
+                    <span class="kpi-delta muted">GROSS RETURN: {{ results.gross_return }}%</span>
                 </div>
             </div>
 
             <div class="panel-header sub-header">
-                <span>// CUMULATIVE EQUITY CURVE ({{ results.dates[0] }} TO {{ results.dates[-1] }})</span>
+                <span>// CUMULATIVE EQUITY CURVE &amp; EXECUTION SIGNALS ({{ results.dates[0] }} TO {{ results.dates[-1] }})</span>
                 <span class="legend-group">
-                    <span class="pos">■ HINDSIGHT ML</span>
+                    <span class="pos">■ STRATEGY</span>
                     <span class="neg-text">■ BUY &amp; HOLD</span>
+                    <span class="pos">▲ BUY</span>
+                    <span class="neg-text">▼ SELL</span>
                 </span>
             </div>
 
@@ -203,9 +231,11 @@
                     id="equitySvg"
                     viewBox="0 0 800 260"
                     preserveAspectRatio="none"
+                    data-ticker="{{ results.ticker }}"
                     data-ml='{{ results.equity_curve | tojson }}'
                     data-bh='{{ results.buy_hold_curve | tojson }}'
                     data-dates='{{ results.dates | tojson }}'
+                    data-markers='{{ results.trade_markers | tojson }}'
                     data-currency="{{ results.currency }}"
                 ></svg>
             </div>
@@ -213,7 +243,7 @@
 
         <section class="panel">
             <div class="panel-header">
-                <span>// MONTE CARLO PROBABILITY CONE ({{ results.forecast_days }}D // {{ results.n_sims }} GBM PATHS)</span>
+                <span>// ACTIONABLE POSITION SIZING &amp; MONTE CARLO CONE ({{ results.forecast_days }}D // {{ results.n_sims }} GBM PATHS)</span>
                 <span class="verdict {{ 'win' if results.prob_profit >= 50 else 'loss' }}">
                     {{ results.prob_profit }}% PROBABILITY OF PROFIT
                 </span>
@@ -221,50 +251,48 @@
 
             <div class="kpi-grid">
                 <div class="kpi-card highlight">
+                    <span class="kpi-label">HALF-KELLY POSITION BLUEPRINT</span>
+                    <span class="kpi-val acid">{{ results.currency }}{{ results.recommended_capital }}</span>
+                    <span class="kpi-delta pos">BUY {{ results.recommended_shares }} SHARES ({{ results.half_kelly_pct }}% OF CAP)</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">95% VALUE AT RISK (VaR)</span>
+                    <span class="kpi-val neg-text">-{{ results.currency }}{{ results.var_95_amount }}</span>
+                    <span class="kpi-delta muted">-{{ results.var_95_pct }}% TAIL THRESHOLD</span>
+                </div>
+
+                <div class="kpi-card">
+                    <span class="kpi-label">95% EXPECTED SHORTFALL (CVaR)</span>
+                    <span class="kpi-val neg-text">-{{ results.currency }}{{ results.cvar_95_amount }}</span>
+                    <span class="kpi-delta muted">-{{ results.cvar_95_pct }}% AVG WORST-5% CRASH</span>
+                </div>
+
+                <div class="kpi-card">
                     <span class="kpi-label">MEDIAN FORECAST (P50)</span>
                     <span class="kpi-val">{{ results.currency }}{{ results.mc_median_end }}</span>
                     <span class="kpi-delta acid">BULL P95: {{ results.currency }}{{ results.mc_bull_end }}</span>
                 </div>
 
                 <div class="kpi-card">
-                    <span class="kpi-label">95% VALUE AT RISK (VaR)</span>
-                    <span class="kpi-val neg-text">-{{ results.var_95_pct }}%</span>
-                    <span class="kpi-delta muted">BEAR P5 FLOOR: {{ results.currency }}{{ results.mc_bear_end }}</span>
-                </div>
-
-                <div class="kpi-card">
-                    <span class="kpi-label">KELLY CRITERION SIZING</span>
-                    <span class="kpi-val acid">{{ results.kelly_pct }}%</span>
-                    <span class="kpi-delta muted">OPTIMAL CONTINUOUS ALLOCATION</span>
-                </div>
-
-                <div class="kpi-card">
                     <span class="kpi-label">LIVE ML SIGNAL P(UP)</span>
                     <span class="kpi-val {{ 'pos' if results.ml_prob_up_pct >= 50 else 'neg-text' }}">{{ results.ml_prob_up_pct }}%</span>
-                    <span class="kpi-delta muted">DRIFT TILT ENGINE</span>
+                    <span class="kpi-delta muted">FULL KELLY: {{ results.full_kelly_pct }}%</span>
                 </div>
 
                 <div class="kpi-card">
-                    <span class="kpi-label">EWMA VOLATILITY (σ)</span>
-                    <span class="kpi-val">{{ results.sigma_annual_pct }}%</span>
-                    <span class="kpi-delta muted">ANNUALIZED (λ = 0.94)</span>
-                </div>
-
-                <div class="kpi-card">
-                    <span class="kpi-label">TILTED ANNUAL DRIFT (μ)</span>
-                    <span class="kpi-val {{ 'pos' if results.mu_annual_pct >= 0 else 'neg-text' }}">
-                        {{ "+" if results.mu_annual_pct > 0 else "" }}{{ results.mu_annual_pct }}%
-                    </span>
-                    <span class="kpi-delta muted">ML-ADJUSTED GBM DRIFT</span>
+                    <span class="kpi-label">EWMA VOL (σ) / TILTED DRIFT (μ)</span>
+                    <span class="kpi-val">{{ results.sigma_annual_pct }}% <span class="muted">/</span> {{ "+" if results.mu_annual_pct > 0 else "" }}{{ results.mu_annual_pct }}%</span>
+                    <span class="kpi-delta muted">ANNUALIZED RISKMETRICS (λ=0.94)</span>
                 </div>
             </div>
 
             <div class="panel-header sub-header">
-                <span>// PROJECTED PRICE DISTRIBUTION ({{ results.forecast_dates[0] }} TO {{ results.forecast_dates[-1] }})</span>
+                <span>// PROJECTED PRICE CONE ({{ results.forecast_dates[0] }} TO {{ results.forecast_dates[-1] }})</span>
                 <span class="legend-group">
                     <span class="acid">■ 95TH BULL</span>
                     <span class="white-txt">■ MEDIAN (P50)</span>
-                    <span class="neg-text">■ 5TH BEAR (VaR)</span>
+                    <span class="neg-text">■ 5TH BEAR ({{ results.currency }}{{ results.mc_bear_end }})</span>
                 </span>
             </div>
 
@@ -285,10 +313,99 @@
 
         <section class="panel">
             <div class="panel-header">
-                <span>// MODEL FEATURE ATTRIBUTION (WHAT DROVE THE SIGNALS)</span>
+                <span>// HEAD-TO-HEAD STRATEGY BENCHMARK (IDENTICAL 30% OOS WINDOW)</span>
+                <span class="mono-dim">CLICK ANY STRATEGY TO SWITCH</span>
+            </div>
+            <div class="table-scroll">
+                <table class="trade-table">
+                    <thead>
+                        <tr>
+                            <th>STRATEGY ENGINE</th>
+                            <th>NET RETURN</th>
+                            <th>SHARPE RATIO</th>
+                            <th>MAX DRAWDOWN</th>
+                            <th>ORDERS</th>
+                            <th>MODE</th>                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in results.strategy_comparison %}
+                        <tr class="{{ 'selected-row' if row.selected else ('clickable-row' if row.key != 'buy_hold' else '') }}"
+                            {% if not row.selected and row.key != 'buy_hold' %}data-switch-strategy="{{ row.key }}"{% endif %}>
+                            <td><strong>{{ row.name }}</strong></td>
+                            <td class="{{ 'pos' if row.return_pct >= 0 else 'neg-text' }}">
+                                {{ "+" if row.return_pct > 0 else "" }}{{ row.return_pct }}%
+                            </td>
+                            <td>{{ row.sharpe }}</td>
+                            <td class="neg-text">{{ row.max_drawdown }}%</td>
+                            <td>{{ row.trades }}</td>
+                            <td>
+                                {% if row.selected %}
+                                    <span class="status-pill open">ACTIVE</span>
+                                {% elif row.key == 'buy_hold' %}
+                                    <span class="status-pill closed">BENCHMARK</span>
+                                {% else %}
+                                    <span class="status-pill closed">SWITCH ↗</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <span>// EXECUTION TRADE LEDGER ({{ results.trades }} ORDERS // {{ results.win_rate }}% WIN RATE)</span>
+                <span class="mono-dim">NEWEST FIRST</span>
+            </div>
+            {% if results.trade_log %}
+            <div class="table-scroll">
+                <table class="trade-table">
+                    <thead>
+                        <tr>
+                            <th>ENTRY DATE</th>
+                            <th>EXIT DATE</th>
+                            <th>HOLD</th>
+                            <th>ENTRY PRICE</th>
+                            <th>EXIT PRICE</th>
+                            <th>NET P&amp;L ({{ results.currency }})</th>
+                            <th>RETURN</th>
+                            <th>STATUS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in results.trade_log %}
+                        <tr>
+                            <td>{{ t.entry_date }}</td>
+                            <td>{{ t.exit_date }}</td>
+                            <td>{{ t.days }}D</td>
+                            <td>{{ results.currency }}{{ "{:,.2f}".format(t.entry_price) }}</td>
+                            <td>{{ results.currency }}{{ "{:,.2f}".format(t.exit_price) }}</td>
+                            <td class="{{ 'pos' if t.pnl_abs >= 0 else 'neg-text' }}">
+                                {{ "+" if t.pnl_abs > 0 else "" }}{{ results.currency }}{{ "{:,.2f}".format(t.pnl_abs) }}
+                            </td>
+                            <td class="{{ 'pos' if t.pnl_pct >= 0 else 'neg-text' }}">
+                                {{ "+" if t.pnl_pct > 0 else "" }}{{ t.pnl_pct }}%
+                            </td>
+                            <td>
+                                <span class="status-pill {{ 'open' if 'OPEN' in t.status else 'closed' }}">{{ t.status }}</span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="mono-dim">NO TRADES TRIGGERED AT {{ form.confidence|int }}% CONVICTION. LOWER THRESHOLD TO GENERATE SIGNALS.</div>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <span>// RANDOM FOREST FEATURE ATTRIBUTION</span>
                 <span class="mono-dim">GINI_IMPORTANCE</span>
             </div>
-
             <div class="feat-list">
                 {% for item in results.importances %}
                 <div class="feat-item">
@@ -303,8 +420,8 @@
         </section>
         {% endif %}
     </div>
-
     <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
+
 

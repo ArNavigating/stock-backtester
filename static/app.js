@@ -26,6 +26,17 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    function bindSpotlights() {
+        document.querySelectorAll(".panel, .kpi-card").forEach(function (el) {
+            el.addEventListener("mousemove", function (e) {
+                const rect = el.getBoundingClientRect();
+                el.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
+                el.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
+            });
+        });
+    }
+    bindSpotlights();
+
     const ns = "http" + "://www.w3.org/2000/svg";
     const W = 800;
     const H = 260;
@@ -57,13 +68,35 @@ document.addEventListener("DOMContentLoaded", function () {
         return coords.map((c) => `${c.x},${c.y}`).join(" ");
     }
 
-    function initCharts() {
+    function createCrosshair(svgEl, dotColor) {
+        const line = document.createElementNS(ns, "line");
+        line.setAttribute("y1", 0);
+        line.setAttribute("y2", H);
+        line.setAttribute("stroke", "rgba(0, 229, 255, 0.45)");
+        line.setAttribute("stroke-width", "1.2");
+        line.setAttribute("stroke-dasharray", "3,3");
+        line.style.display = "none";
+
+        const dot = document.createElementNS(ns, "circle");
+        dot.setAttribute("r", "4.5");
+        dot.setAttribute("fill", dotColor);
+        dot.setAttribute("stroke", "#070A0F");
+        dot.setAttribute("stroke-width", "1.8");
+        dot.style.display = "none";
+
+        svgEl.appendChild(line);
+        svgEl.appendChild(dot);
+        return { line, dot };
+    }
+    function initDynamicUI() {
         const eqSvg = document.getElementById("equitySvg");
         if (eqSvg) {
             eqSvg.innerHTML = "";
+            const ticker = eqSvg.getAttribute("data-ticker") || "ASSET";
             const mlData = JSON.parse(eqSvg.getAttribute("data-ml"));
             const bhData = JSON.parse(eqSvg.getAttribute("data-bh"));
             const dates = JSON.parse(eqSvg.getAttribute("data-dates"));
+            const markers = JSON.parse(eqSvg.getAttribute("data-markers") || "[]");
             const currency = eqSvg.getAttribute("data-currency");
             const tooltip = document.getElementById("chartTooltip");
 
@@ -74,33 +107,101 @@ document.addEventListener("DOMContentLoaded", function () {
 
             addGridLines(eqSvg);
 
+            const mlCoords = mapCoords(mlData, minVal, range);
+            const bhCoords = mapCoords(bhData, minVal, range);
+
             const bhLine = document.createElementNS(ns, "polyline");
             bhLine.setAttribute("fill", "none");
             bhLine.setAttribute("stroke", "#FF3B5C");
             bhLine.setAttribute("stroke-width", "2.2");
             bhLine.setAttribute("stroke-dasharray", "6,5");
-            bhLine.setAttribute("points", coordsToPoints(mapCoords(bhData, minVal, range)));
+            bhLine.setAttribute("points", coordsToPoints(bhCoords));
             eqSvg.appendChild(bhLine);
 
             const mlLine = document.createElementNS(ns, "polyline");
             mlLine.setAttribute("fill", "none");
             mlLine.setAttribute("stroke", "#00E676");
             mlLine.setAttribute("stroke-width", "2.8");
-            mlLine.setAttribute("points", coordsToPoints(mapCoords(mlData, minVal, range)));
+            mlLine.setAttribute("class", "animate-draw");
+            mlLine.setAttribute("points", coordsToPoints(mlCoords));
             eqSvg.appendChild(mlLine);
+
+            const markerByIdx = {};
+            markers.forEach(function (m) {
+                markerByIdx[m.idx] = m;
+                const pt = mlCoords[m.idx];
+                if (!pt) return;
+                const cx = parseFloat(pt.x);
+                const cy = parseFloat(pt.y);
+                const tri = document.createElementNS(ns, "polygon");
+                if (m.side === "BUY") {
+                    tri.setAttribute("points", `${cx},${cy - 8} ${cx - 5},${cy + 2} ${cx + 5},${cy + 2}`);
+                    tri.setAttribute("fill", "#00E676");
+                } else {
+                    tri.setAttribute("points", `${cx},${cy + 8} ${cx - 5},${cy - 2} ${cx + 5},${cy - 2}`);
+                    tri.setAttribute("fill", "#FF3B5C");
+                }
+                tri.setAttribute("stroke", "#070A0F");
+                tri.setAttribute("stroke-width", "1");
+                eqSvg.appendChild(tri);
+            });
+
+            const crosshair = createCrosshair(eqSvg, "#00E676");
 
             eqSvg.addEventListener("mousemove", function (e) {
                 const rect = eqSvg.getBoundingClientRect();
                 const ratio = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
                 const idx = Math.round(ratio * (mlData.length - 1));
+                const pt = mlCoords[idx];
+                const sig = markerByIdx[idx] ? `  |  [${markerByIdx[idx].side} @ ${currency}${markerByIdx[idx].price}]` : "";
+
+                crosshair.line.style.display = "block";
+                crosshair.line.setAttribute("x1", pt.x);
+                crosshair.line.setAttribute("x2", pt.x);
+                crosshair.dot.style.display = "block";
+                crosshair.dot.setAttribute("cx", pt.x);
+                crosshair.dot.setAttribute("cy", pt.y);
+
                 tooltip.style.display = "block";
                 tooltip.textContent =
-                    `${dates[idx]}  |  ML: ${currency}${mlData[idx].toLocaleString()}  |  B&H: ${currency}${bhData[idx].toLocaleString()}`;
+                    `${dates[idx]}  |  Strat: ${currency}${mlData[idx].toLocaleString()}  |  B&H: ${currency}${bhData[idx].toLocaleString()}${sig}`;
             });
 
             eqSvg.addEventListener("mouseleave", function () {
                 tooltip.style.display = "none";
+                crosshair.line.style.display = "none";
+                crosshair.dot.style.display = "none";
             });
+
+            const exportBtn = document.getElementById("exportCsvBtn");
+            if (exportBtn) {
+                exportBtn.addEventListener("click", function () {
+                    const rows = [["Date", "Strategy_Equity", "Buy_Hold_Equity", "Signal", "Exec_Price"]];
+                    for (let i = 0; i < dates.length; i++) {
+                        const m = markerByIdx[i];
+                        rows.push([dates[i], mlData[i], bhData[i], m ? m.side : "", m ? m.price : ""]);
+                    }
+                    const mcEl = document.getElementById("mcSvg");
+                    if (mcEl) {
+                        const fDates = JSON.parse(mcEl.getAttribute("data-dates"));
+                        const fBull = JSON.parse(mcEl.getAttribute("data-bull"));
+                        const fMed = JSON.parse(mcEl.getAttribute("data-median"));
+                        const fBear = JSON.parse(mcEl.getAttribute("data-bear"));
+                        rows.push([]);
+                        rows.push(["Forecast_Date", "MC_Bull_95", "MC_Median_50", "MC_Bear_5"]);
+                        for (let j = 0; j < fDates.length; j++) {
+                            rows.push([fDates[j], fBull[j], fMed[j], fBear[j]]);
+                        }
+                    }
+                    const csv = "data:text/csv;charset=utf-8," + rows.map((r) => r.join(",")).join("\n");
+                    const a = document.createElement("a");
+                    a.setAttribute("href", encodeURI(csv));
+                    a.setAttribute("download", `${ticker}_hindsight_v4_tearsheet.csv`);
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                });
+            }
         }
 
         const mcSvg = document.getElementById("mcSvg");
@@ -149,13 +250,25 @@ document.addEventListener("DOMContentLoaded", function () {
             medLine.setAttribute("fill", "none");
             medLine.setAttribute("stroke", "#F4F6F8");
             medLine.setAttribute("stroke-width", "2.6");
+            medLine.setAttribute("class", "animate-draw");
             medLine.setAttribute("points", coordsToPoints(medCoords));
             mcSvg.appendChild(medLine);
+
+            const crosshair = createCrosshair(mcSvg, "#00E5FF");
 
             mcSvg.addEventListener("mousemove", function (e) {
                 const rect = mcSvg.getBoundingClientRect();
                 const ratio = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
                 const idx = Math.round(ratio * (medData.length - 1));
+                const pt = medCoords[idx];
+
+                crosshair.line.style.display = "block";
+                crosshair.line.setAttribute("x1", pt.x);
+                crosshair.line.setAttribute("x2", pt.x);
+                crosshair.dot.style.display = "block";
+                crosshair.dot.setAttribute("cx", pt.x);
+                crosshair.dot.setAttribute("cy", pt.y);
+
                 tooltip.style.display = "block";
                 tooltip.textContent =
                     `${dates[idx]}  |  P95: ${currency}${bullData[idx].toLocaleString()}  |  P50: ${currency}${medData[idx].toLocaleString()}  |  P5: ${currency}${bearData[idx].toLocaleString()}`;
@@ -163,11 +276,22 @@ document.addEventListener("DOMContentLoaded", function () {
 
             mcSvg.addEventListener("mouseleave", function () {
                 tooltip.style.display = "none";
+                crosshair.line.style.display = "none";
+                crosshair.dot.style.display = "none";
             });
         }
+
+        document.querySelectorAll("[data-switch-strategy]").forEach(function (row) {
+            row.addEventListener("click", function () {
+                const stratSelect = document.getElementById("strategy");
+                if (stratSelect) {                    stratSelect.value = row.getAttribute("data-switch-strategy");
+                    document.getElementById("backtestForm").dispatchEvent(new Event("submit", { cancelable: true }));
+                }
+            });
+        });
     }
 
-    initCharts();
+    initDynamicUI();
 
     const form = document.getElementById("backtestForm");
     if (form) {
@@ -176,11 +300,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const btn = document.getElementById("submitBtn");
             const originalHTML = btn.innerHTML;
-            btn.innerHTML = "<span>COMPUTING ENSEMBLE &amp; MONTE CARLO PATHS...</span><span>⏳</span>";
+            btn.innerHTML = "<span>RUNNING 4-STRATEGY BENCHMARK &amp; PERMUTATION AUDIT...</span><span>⏳</span>";
             btn.disabled = true;
 
             const payload = new URLSearchParams({
                 ticker: document.getElementById("ticker").value.trim(),
+                strategy: document.getElementById("strategy").value,
                 period: document.getElementById("period").value,
                 capital: document.getElementById("capital").value,
                 n_estimators: document.getElementById("n_estimators").value,
@@ -205,7 +330,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (currentWrapper && newWrapper) {
                     Array.from(currentWrapper.children).slice(3).forEach((el) => el.remove());
                     Array.from(newWrapper.children).slice(3).forEach((el) => currentWrapper.appendChild(el));
-                    initCharts();
+                    initDynamicUI();
+                    bindSpotlights();
                 }
             } catch (err) {
                 alert("Simulation request failed: " + err.message);
@@ -216,3 +342,4 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 });
+
