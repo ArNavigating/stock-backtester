@@ -26,7 +26,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    const ns = "http://w3.org";
+    const ns = "http" + "://www.w3.org/2000/svg";
     const W = 800;
     const H = 260;
     const padY = 18;
