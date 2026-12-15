@@ -194,6 +194,18 @@ document.addEventListener("DOMContentLoaded", function () {
     const padY = 18;
 
     function addGridLines(svgEl) {
+        const defs = document.createElementNS(ns, "defs");
+        const gradient = document.createElementNS(ns, "linearGradient");
+        gradient.setAttribute("id", `area-${svgEl.id}`);
+        gradient.setAttribute("x1", "0"); gradient.setAttribute("x2", "0");
+        gradient.setAttribute("y1", "0"); gradient.setAttribute("y2", "1");
+        const tint = svgEl.id === "mcSvg" ? "0,229,255" : "0,230,118";
+        [["0%", `rgba(${tint},.22)`], ["100%", `rgba(${tint},0)`]].forEach(([offset, color]) => {
+            const stop = document.createElementNS(ns, "stop");
+            stop.setAttribute("offset", offset); stop.setAttribute("stop-color", color); gradient.appendChild(stop);
+        });
+        defs.appendChild(gradient);
+        svgEl.appendChild(defs);
         for (let i = 1; i <= 3; i++) {
             const yPos = (H / 4) * i;
             const gridLine = document.createElementNS(ns, "line");
@@ -260,6 +272,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const mlCoords = mapCoords(mlData, minVal, range);
             const bhCoords = mapCoords(bhData, minVal, range);
+
+            const area = document.createElementNS(ns, "polygon");
+            area.setAttribute("points", `${mlCoords[0].x},${H} ${coordsToPoints(mlCoords)} ${mlCoords[mlCoords.length - 1].x},${H}`);
+            area.setAttribute("fill", `url(#area-${eqSvg.id})`);
+            eqSvg.appendChild(area);
 
             const bhLine = document.createElementNS(ns, "polyline");
             bhLine.setAttribute("fill", "none");
@@ -379,7 +396,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const conePolygon = document.createElementNS(ns, "polygon");
             const polyPoints = bullCoords.concat(bearCoords.slice().reverse()).map((c) => `${c.x},${c.y}`).join(" ");
             conePolygon.setAttribute("points", polyPoints);
-            conePolygon.setAttribute("fill", "rgba(0, 229, 255, 0.11)");
+            conePolygon.setAttribute("fill", "url(#area-mcSvg)");
             mcSvg.appendChild(conePolygon);
 
             const bearLine = document.createElementNS(ns, "polyline");
