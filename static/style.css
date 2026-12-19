@@ -732,3 +732,131 @@ html.has-intro .intro-ring.on { opacity: 1; }
     .hero h1.is-split .ch { opacity: 1; transform: none; filter: none; }
     .cursor-glow, .intro, .intro-ring { display: none !important; }
 }
+/* ==========================================================================
+   Quant Terminal Theme Overrides (append to end of static/style.css)
+   ========================================================================== */
+
+:root {
+  --bg-canvas: #090c10;
+  --bg-surface: #0f141c;
+  --bg-surface-elevated: #141b26;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #e6edf3;
+  --text-muted: #8b949e;
+  --accent-primary: #38bdf8;
+  --gain-fg: #10b981;
+  --gain-bg: rgba(16, 185, 129, 0.12);
+  --loss-fg: #f43f5e;
+  --loss-bg: rgba(244, 63, 94, 0.12);
+}
+
+/* Wide layout container */
+.wrapper {
+  max-width: 1800px;
+  width: 96%;
+  margin: 0 auto;
+  padding: 14px 24px 72px;
+}
+
+/* Bento grid spacing on wide viewports */
+.bento.deck,
+.bento-deck {
+  gap: 18px;
+}
+
+/* Dark glass cards: crisp borders over heavy blur/shadows */
+.glass.cell,
+.form-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* Lock target submit buttons against magnetic translation */
+#submitBtn,
+#portSubmitBtn {
+  translate: none !important;
+  transform: none;
+}
+
+/* Tabular figures for financial readouts */
+.kpi-value,
+.metric-num,
+.strategy-table td,
+.strategy-table th,
+#terminalOutput {
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-value,
+.metric-num,
+td.pos,
+td.neg-text {
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Strategy comparison table polish */
+.strategy-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.strategy-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-surface-elevated);
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.strategy-table tbody tr.clickable-row {
+  transition: background-color 140ms ease;
+}
+
+.strategy-table tbody tr.clickable-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.strategy-table tbody tr.selected-row {
+  background: rgba(56, 189, 248, 0.08);
+  box-shadow: inset 3px 0 0 var(--accent-primary);
+}
+
+/* Muted positive / negative pills */
+td.pos,
+.badge-pos {
+  color: var(--gain-fg);
+  background: var(--gain-bg);
+  border-radius: 6px;
+}
+
+td.neg-text,
+.badge-neg {
+  color: var(--loss-fg);
+  background: var(--loss-bg);
+  border-radius: 6px;
+}
+
+/* Chart containers & loading state */
+canvas {
+  padding: 6px;
+}
+
+.is-loading #submitBtn,
+.is-loading #portSubmitBtn,
+button[aria-busy="true"] {
+  opacity: 0.75;
+  pointer-events: none;
+  animation: quant-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes quant-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.18); }
+}
