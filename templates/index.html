@@ -3,48 +3,59 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#04060B" />
-    <title>HINDSIGHT CAPITAL // V4.0 RISK &amp; ALPHA ENGINE</title>
+    <meta name="theme-color" content="#030305" />
+    <title>Hindsight Capital — Risk &amp; Alpha Engine v4.0</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@300..700&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
     <script>
         (function () {
             var d = document.documentElement;
+            d.classList.add("js");
             try {
                 if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                    d.classList.add("has-intro", "intro-hold");
-                    setTimeout(function () { d.classList.remove("has-intro", "intro-hold"); }, 9000);
+                    d.classList.add("has-intro");
+                    /* safety net: never leave the page scroll-locked if app.js fails */
+                    setTimeout(function () { d.classList.remove("has-intro"); }, 9000);
                 }
             } catch (e) { /* no-op */ }
         })();
     </script>
 </head>
 <body>
-    <div id="intro" class="intro" aria-label="Intro animation">
-        <canvas id="introCanvas"></canvas>
-        <div class="intro-sub" id="introSub"><b>CAPITAL</b> &nbsp;//&nbsp; QUANT RISK &amp; ALPHA ENGINE</div>
-        <div class="intro-hud">
-            <div class="intro-log" id="introLog"></div>
-            <div class="intro-side"><span id="introPct">0%</span><div class="intro-meter"><i id="introBar"></i></div></div>
+    <!-- ============ COVER: particle word that scrubs away as you scroll ============ -->
+    <div id="cover" class="cover" role="region" aria-label="Intro animation">
+        <div class="cover-bg" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i></div>
+        <canvas id="introCanvas" aria-hidden="true"></canvas>
+        <div class="cover-ui">
+            <div class="cover-top">
+                <span>Hindsight Capital</span>
+                <span class="dim">v4.0 &nbsp;/&nbsp; Risk &amp; alpha engine</span>
+                <button type="button" class="intro-skip" id="introSkip">Skip ↵</button>
+            </div>
+            <div class="intro-sub" id="introSub"><b>Capital</b> &nbsp;/&nbsp; Quant risk &amp; alpha engine</div>
+            <div class="intro-hud" id="introHud">
+                <div class="intro-log" id="introLog"></div>
+                <div class="intro-side"><span id="introPct">0%</span><div class="intro-meter"><i id="introBar"></i></div></div>
+            </div>
+            <button type="button" class="scroll-cue" id="scrollCue"><span>Scroll to enter</span><i></i></button>
         </div>
-        <button type="button" class="intro-skip" id="introSkip">SKIP INTRO ↵</button>
     </div>
-    <div class="intro-ring" id="introRing" aria-hidden="true"></div>
-    <div class="scroll-progress" id="scrollProg" aria-hidden="true"><i></i></div>
-    <div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
-    <div class="ambient" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i></div>
+    <div class="cover-spacer" id="coverSpacer" aria-hidden="true"></div>
 
+    <div class="scroll-progress" id="scrollProg" aria-hidden="true"><i></i></div>
+
+    <main class="sheet" id="sheet">
     <div class="wrapper">
         <header class="top-bar glass">
-            <div class="brand" id="brandHome" role="button" tabindex="0" title="Replay intro">
+            <div class="brand" id="brandHome" role="button" tabindex="0" title="Back to the intro">
                 <svg class="brand-mark" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
                     <rect x="1" y="1" width="26" height="26" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.35" />
-                    <path d="M5 19 L10.5 13 L15 16.5 L22.5 8" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                    <circle cx="22.5" cy="8" r="2.2" fill="#8B9BFF" />
+                    <path d="M5 19 L10.5 13 L15 16.5 L22.5 8" fill="none" stroke="#C6FF3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    <circle cx="22.5" cy="8" r="2.2" fill="#00E0FF" />
                 </svg>
-                <span class="brand-name">HINDSIGHT CAPITAL <span class="gold">// V4.0</span></span>
+                <span class="brand-name">Hindsight Capital <span class="gold">v4.0</span></span>
             </div>
 
             <nav class="nav-pills" id="topNav" role="tablist" aria-label="Sections">
@@ -56,27 +67,28 @@
             </nav>
 
             <div class="top-meta">
-                <span class="badge live"><i class="pulse-dot"></i>ENGINE LIVE</span>
+                <span class="badge live"><i class="pulse-dot"></i>Engine live</span>
                 <span class="badge" id="utcClock">--:--:-- UTC</span>
-                <button type="button" class="nav-cta" data-tab="portfolio" data-magnetic>Portfolio Risk ↗</button>
+                <button type="button" class="nav-cta" data-tab="portfolio">Portfolio risk ↗</button>
             </div>
         </header>
 
+        <!-- ===================== TAB 1: QUANT TERMINAL ===================== -->
         <div id="view-terminal" class="tab-view active">
             <section class="hero">
                 <canvas id="heroWave" aria-hidden="true"></canvas>
                 <div class="hero-grid">
                     <div class="hero-copy">
-                        <div class="kicker">[01] RETAIL RISK &amp; OVERFITTING REALITY-CHECK ENGINE</div>
-                        <h1>20/20 <span class="gold-grad">HINDSIGHT.</span></h1>
+                        <div class="kicker">[01] Retail risk &amp; overfitting reality-check engine</div>
+                        <h1>20/20 <em class="accent">hindsight.</em></h1>
                         <p>
-                            Pit ML ensembles against classic rules-based strategies on unseen out-of-sample data, audit whether alpha beats random luck via permutation testing, and size positions with Half-Kelly &amp; 95% CVaR.
+                            Pit ML ensembles against classic rules-based strategies on unseen out-of-sample data, audit whether the alpha beats random luck with permutation testing, and size positions with Half-Kelly &amp; 95% CVaR.
                         </p>
                         <div class="badge-row">
                             <span class="badge">OOS 70/30</span>
-                            <span class="badge">300 PERMUTATIONS</span>
+                            <span class="badge">300 permutations</span>
                             <span class="badge">EWMA λ=0.94</span>
-                            <span class="badge">HALF-KELLY</span>
+                            <span class="badge">Half-Kelly</span>
                         </div>
                     </div>
                     <ol class="pipeline glass" aria-label="How a run works">
@@ -88,20 +100,28 @@
                 </div>
             </section>
 
+            <div class="marquee" id="marquee" aria-hidden="true">
+                <div class="marquee-track" id="marqueeTrack">
+                    <div class="mq-group">
+                        <span>Out-of-sample</span><i></i><span class="o">Permutation audit</span><i></i><span class="s g">Monte Carlo</span><i></i><span>VaR &amp; CVaR</span><i></i><span class="o">Half-Kelly</span><i></i><span class="s g">Zero leakage</span><i></i>
+                    </div>
+                </div>
+            </div>
+
             <div class="bento deck">
-                <section class="glass cell c-8 form-card">
+                <section class="glass cell c-8 form-card" data-reveal>
                     <div class="panel-header">
-                        <span>// SIMULATION PARAMETERS INPUT_DECK</span>
-                        <span class="mono-dim">CHRONOLOGICAL 70/30 OOS</span>
+                        <span>Simulation parameters</span>
+                        <span class="mono-dim">Chronological 70/30 OOS</span>
                     </div>
 
                     <form method="POST" id="backtestForm">
                         <div class="form-grid">
                             <div class="field">
-                                <label for="ticker">ASSET TICKER (NSE / BSE / US / CRYPTO)</label>
+                                <label for="ticker">Asset ticker (NSE / BSE / US / crypto)</label>
                                 <input type="text" id="ticker" name="ticker" value="{{ form.ticker }}" autocomplete="off" spellcheck="false" required />
                                 <div class="preset-group">
-                                    <span class="preset-tag">NSE:</span>
+                                    <span class="preset-tag">NSE</span>
                                     <div class="preset-row">
                                         <button type="button" data-ticker="RELIANCE.NS">RELIANCE.NS</button>
                                         <button type="button" data-ticker="TCS.NS">TCS.NS</button>
@@ -111,7 +131,7 @@
                                     </div>
                                 </div>
                                 <div class="preset-group">
-                                    <span class="preset-tag">GLOBAL:</span>
+                                    <span class="preset-tag">Global</span>
                                     <div class="preset-row">
                                         <button type="button" data-ticker="NVDA">NVDA</button>
                                         <button type="button" data-ticker="AAPL">AAPL</button>
@@ -124,7 +144,7 @@
                             </div>
 
                             <div class="field">
-                                <label for="strategy">ACTIVE TRADING STRATEGY</label>
+                                <label for="strategy">Active trading strategy</label>
                                 <select id="strategy" name="strategy">
                                     <option value="rf" {% if form.strategy == 'rf' %}selected{% endif %}>RANDOM FOREST CLASSIFIER (ML)</option>
                                     <option value="ensemble" {% if form.strategy == 'ensemble' %}selected{% endif %}>ENSEMBLE BLEND (RF + HIST-GB)</option>
@@ -135,7 +155,7 @@
                             </div>
 
                             <div class="field">
-                                <label for="period">DATA HORIZON</label>
+                                <label for="period">Data horizon</label>
                                 <select id="period" name="period">
                                     <option value="1y" {% if form.period == '1y' %}selected{% endif %}>1Y // ~250 SESSIONS</option>
                                     <option value="2y" {% if form.period == '2y' %}selected{% endif %}>2Y // ~500 SESSIONS</option>
@@ -145,7 +165,7 @@
                             </div>
 
                             <div class="field">
-                                <label for="capital">INITIAL CAPITAL <span class="cap-hint" id="capHint"></span></label>
+                                <label for="capital">Initial capital <span class="cap-hint" id="capHint"></span></label>
                                 <input type="text" inputmode="decimal" id="capital" name="capital" value="{{ form.capital|int }}" autocomplete="off" required />
                                 <div class="preset-row">
                                     <button type="button" class="cap-btn" data-cap="10000">10,000</button>
@@ -156,7 +176,7 @@
                             </div>
 
                             <div class="field">
-                                <label for="n_estimators">ML ENSEMBLE DEPTH</label>
+                                <label for="n_estimators">ML ensemble depth</label>
                                 <select id="n_estimators" name="n_estimators">
                                     <option value="100" {% if form.n_estimators == 100 %}selected{% endif %}>100 TREES // LOW LATENCY</option>
                                     <option value="200" {% if form.n_estimators == 200 %}selected{% endif %}>200 TREES // BALANCED</option>
@@ -165,18 +185,18 @@
                             </div>
 
                             <div class="field">
-                                <label for="confidence">ML CONVICTION THRESHOLD: <span class="acid" id="confVal">{{ form.confidence|int }}%</span></label>
+                                <label for="confidence">ML conviction threshold: <span class="acid" id="confVal">{{ form.confidence|int }}%</span></label>
                                 <input type="range" id="confidence" name="confidence" min="50" max="70" step="1" value="{{ form.confidence|int }}" />
                                 <div class="range-scale"><span>50%</span><span>60%</span><span>70%</span></div>
                             </div>
 
                             <div class="field">
-                                <label for="fee_pct">BROKERAGE + SLIPPAGE (% PER ORDER)</label>
+                                <label for="fee_pct">Brokerage + slippage (% per order)</label>
                                 <input type="text" inputmode="decimal" id="fee_pct" name="fee_pct" value="{{ form.fee_pct }}" autocomplete="off" required />
                             </div>
 
                             <div class="field">
-                                <label for="forecast_days">MONTE CARLO HORIZON (TRADING DAYS)</label>
+                                <label for="forecast_days">Monte Carlo horizon (trading days)</label>
                                 <select id="forecast_days" name="forecast_days">
                                     <option value="21" {% if form.forecast_days == 21 %}selected{% endif %}>21 DAYS // ~1 MONTH</option>
                                     <option value="60" {% if form.forecast_days == 60 %}selected{% endif %}>60 DAYS // ~1 QUARTER</option>
@@ -186,7 +206,7 @@
                             </div>
 
                             <div class="field span-2">
-                                <label for="n_sims">MONTE CARLO PATHS (ANTITHETIC GBM)</label>
+                                <label for="n_sims">Monte Carlo paths (antithetic GBM)</label>
                                 <select id="n_sims" name="n_sims">
                                     <option value="500" {% if form.n_sims == 500 %}selected{% endif %}>500 PATHS // FAST</option>
                                     <option value="1000" {% if form.n_sims == 1000 %}selected{% endif %}>1,000 PATHS // STANDARD</option>
@@ -197,16 +217,16 @@
                         </div>
 
                         <button type="submit" class="launch-btn" id="submitBtn">
-                            <span>LAUNCH QUANT AUDIT &amp; MONTE CARLO SIMULATION</span>
+                            <span>Launch quant audit &amp; Monte Carlo simulation</span>
                             <span>↗</span>
                         </button>
                     </form>
                 </section>
 
-                <aside class="glass cell c-4 ticket" aria-label="Run summary">
+                <aside class="glass cell c-4 ticket" aria-label="Run summary" data-reveal>
                     <div class="panel-header">
-                        <span>// RUN TICKET</span>
-                        <span class="badge live"><i class="pulse-dot"></i>ARMED</span>
+                        <span>Run ticket</span>
+                        <span class="badge live"><i class="pulse-dot"></i>Armed</span>
                     </div>
                     <dl class="ticket-list">
                         <div><dt>Asset</dt><dd data-mirror="ticker">—</dd></div>
@@ -232,9 +252,9 @@
                 {% if results %}
                 <section class="glass audit-panel {{ 'audit-pass' if results.defeated_luck else 'audit-warn' }}">
                     <div class="panel-header">
-                        <span>// STATISTICAL REALITY-CHECK: PERMUTATION OVERFITTING AUDIT ({{ results.n_perms }} RANDOM SHIFTS)</span>
+                        <span>Statistical reality check: permutation overfitting audit ({{ results.n_perms }} random shifts)</span>
                         <span class="verdict {{ 'win' if results.defeated_luck else 'loss' }}">
-                            p-VALUE: {{ "%.4f"|format(results.p_value) }} {{ "// STATISTICALLY SIGNIFICANT" if results.defeated_luck else "// HIGH OVERFIT RISK" }}
+                            p-value: {{ "%.4f"|format(results.p_value) }} {{ "/ statistically significant" if results.defeated_luck else "/ high overfit risk" }}
                         </span>
                     </div>
                     <div class="audit-body">
@@ -252,18 +272,18 @@
                 </section>
 
                 <div class="section-head">
-                    <h2>// OOS BACKTEST: {{ results.ticker }} [{{ results.strategy_label|upper }}] — SPOT {{ results.currency }}{{ results.last_price }}</h2>
+                    <h2>Out-of-sample backtest: {{ results.ticker }} [{{ results.strategy_label|upper }}] — spot {{ results.currency }}{{ results.last_price }}</h2>
                     <div class="header-actions">
-                        <button type="button" id="exportCsvBtn" class="export-btn">⬇ EXPORT TEARSHEET (.CSV)</button>
+                        <button type="button" id="exportCsvBtn" class="export-btn">Export tearsheet (.csv)</button>
                         <span class="verdict {{ 'win' if results.beat_market else 'loss' }}">
-                            {{ "ALPHA GENERATED" if results.beat_market else "BENCHMARK LED" }}
+                            {{ "Alpha generated" if results.beat_market else "Benchmark led" }}
                         </span>
                     </div>
                 </div>
 
                 <div class="bento">
                     <div class="glass kpi-card highlight cell c-5 r-2">
-                        <span class="kpi-label">NET STRATEGY EQUITY</span>
+                        <span class="kpi-label">Net strategy equity</span>
                         <span class="kpi-val" data-odo="bt.net">{{ results.currency }}{{ results.final_value }}</span>
                         <span class="kpi-delta {{ 'pos' if results.strategy_return >= 0 else 'neg' }}">
                             {{ "+" if results.strategy_return > 0 else "" }}{{ results.strategy_return }}% NET ({{ "+" if results.alpha > 0 else "" }}{{ results.alpha }}% ALPHA)
@@ -272,7 +292,7 @@
                     </div>
 
                     <div class="glass kpi-card cell c-3">
-                        <span class="kpi-label">BUY &amp; HOLD BENCHMARK</span>
+                        <span class="kpi-label">Buy &amp; hold benchmark</span>
                         <span class="kpi-val" data-odo="bt.bh">{{ results.currency }}{{ results.buy_hold_value }}</span>
                         <span class="kpi-delta {{ 'pos' if results.buy_hold_return >= 0 else 'neg' }}">
                             {{ "+" if results.buy_hold_return > 0 else "" }}{{ results.buy_hold_return }}% PASSIVE RETURN
@@ -280,26 +300,26 @@
                     </div>
 
                     <div class="glass kpi-card cell c-4">
-                        <span class="kpi-label">SHARPE / MAX DRAWDOWN</span>
+                        <span class="kpi-label">Sharpe / max drawdown</span>
                         <span class="kpi-val" data-odo="bt.risk">{{ results.sharpe_ratio }} <span class="muted">/</span> <span class="neg-text">{{ results.max_drawdown }}%</span></span>
                         <span class="kpi-delta muted">RISK-ADJUSTED / PEAK DROP</span>
                     </div>
 
                     <div class="glass kpi-card cell c-4">
-                        <span class="kpi-label">WIN RATE &amp; PROFIT FACTOR</span>
+                        <span class="kpi-label">Win rate &amp; profit factor</span>
                         <span class="kpi-val" data-odo="bt.win">{{ results.win_rate }}% <span class="muted">/</span> <span class="acid">{{ results.profit_factor }}x</span></span>
                         <span class="kpi-delta muted">{{ results.trades }} TOTAL ORDERS</span>
                     </div>
 
                     <div class="glass kpi-card cell c-3">
-                        <span class="kpi-label">ML DIRECTION HIT RATE</span>
+                        <span class="kpi-label">ML direction hit rate</span>
                         <span class="kpi-val" data-odo="bt.ml">{{ results.accuracy_pct }}% / {{ results.gb_accuracy_pct }}%</span>
                         <span class="kpi-delta muted">RF vs. HIST-GRADIENT BOOST</span>
                     </div>
 
                     <div class="glass chart-card cell c-9">
                         <div class="panel-header sub-header">
-                            <span>// CUMULATIVE EQUITY CURVE &amp; EXECUTION SIGNALS ({{ results.dates[0] }} TO {{ results.dates[-1] }})</span>
+                            <span>Cumulative equity curve &amp; execution signals ({{ results.dates[0] }} to {{ results.dates[-1] }})</span>
                             <span class="legend-group">
                                 <span class="pos">■ STRATEGY</span>
                                 <span class="gold">■ BUY &amp; HOLD</span>
@@ -327,7 +347,7 @@
                     </div>
 
                     <div class="glass kpi-card cell c-3">
-                        <span class="kpi-label">TRANSACTION FEE DRAG</span>
+                        <span class="kpi-label">Transaction fee drag</span>
                         <span class="kpi-val neg-text" data-odo="bt.fee">-{{ results.fee_drag_pct }}%</span>
                         <span class="kpi-delta muted">GROSS RETURN: {{ results.gross_return }}%</span>
                         <p class="kpi-note">Brokerage and slippage are charged on every order, so a busy strategy gives up more of its gross return.</p>
@@ -335,49 +355,49 @@
                 </div>
 
                 <div class="section-head">
-                    <h2>// ACTIONABLE POSITION SIZING &amp; MONTE CARLO CONE ({{ results.forecast_days }}D // {{ results.n_sims }} GBM PATHS)</h2>
+                    <h2>Position sizing &amp; Monte Carlo cone ({{ results.forecast_days }}D, {{ results.n_sims }} GBM paths)</h2>
                     <div class="header-actions">
                         <span class="verdict {{ 'win' if results.prob_profit >= 50 else 'loss' }}">
-                            {{ results.prob_profit }}% PROBABILITY OF PROFIT
+                            {{ results.prob_profit }}% probability of profit
                         </span>
                     </div>
                 </div>
 
                 <div class="bento">
                     <div class="glass kpi-card highlight cell c-5 r-2">
-                        <span class="kpi-label">HALF-KELLY POSITION BLUEPRINT</span>
+                        <span class="kpi-label">Half-Kelly position blueprint</span>
                         <span class="kpi-val acid" data-odo="mc.kelly">{{ results.currency }}{{ results.recommended_capital }}</span>
                         <span class="kpi-delta pos">BUY {{ results.recommended_shares }} SHARES ({{ results.half_kelly_pct }}% OF CAP)</span>
                         <div class="ring" style="--pct: {{ results.half_kelly_pct }}" aria-hidden="true"><span>{{ results.half_kelly_pct }}%</span></div>
                     </div>
 
                     <div class="glass kpi-card cell c-3">
-                        <span class="kpi-label">95% VALUE AT RISK (VaR)</span>
+                        <span class="kpi-label">95% value at risk (VaR)</span>
                         <span class="kpi-val neg-text" data-odo="mc.var">-{{ results.currency }}{{ results.var_95_amount }}</span>
                         <span class="kpi-delta muted">-{{ results.var_95_pct }}% TAIL THRESHOLD</span>
                     </div>
 
                     <div class="glass kpi-card cell c-4">
-                        <span class="kpi-label">95% EXPECTED SHORTFALL (CVaR)</span>
+                        <span class="kpi-label">95% expected shortfall (CVaR)</span>
                         <span class="kpi-val neg-text" data-odo="mc.cvar">-{{ results.currency }}{{ results.cvar_95_amount }}</span>
                         <span class="kpi-delta muted">-{{ results.cvar_95_pct }}% AVG WORST-5% CRASH</span>
                     </div>
 
                     <div class="glass kpi-card cell c-4">
-                        <span class="kpi-label">MEDIAN FORECAST (P50)</span>
+                        <span class="kpi-label">Median forecast (P50)</span>
                         <span class="kpi-val" data-odo="mc.median">{{ results.currency }}{{ results.mc_median_end }}</span>
                         <span class="kpi-delta acid">BULL P95: {{ results.currency }}{{ results.mc_bull_end }}</span>
                     </div>
 
                     <div class="glass kpi-card cell c-3">
-                        <span class="kpi-label">LIVE ML SIGNAL P(UP)</span>
+                        <span class="kpi-label">Live ML signal P(up)</span>
                         <span class="kpi-val {{ 'pos' if results.ml_prob_up_pct >= 50 else 'neg-text' }}" data-odo="mc.pup">{{ results.ml_prob_up_pct }}%</span>
                         <span class="kpi-delta muted">FULL KELLY: {{ results.full_kelly_pct }}%</span>
                     </div>
 
                     <div class="glass chart-card cell c-9">
                         <div class="panel-header sub-header">
-                            <span>// PROJECTED PRICE CONE ({{ results.forecast_dates[0] }} TO {{ results.forecast_dates[-1] }})</span>
+                            <span>Projected price cone ({{ results.forecast_dates[0] }} to {{ results.forecast_dates[-1] }})</span>
                             <span class="legend-group">
                                 <span class="acid">■ 95TH BULL</span>
                                 <span class="white-txt">■ MEDIAN (P50)</span>
@@ -404,7 +424,7 @@
                     </div>
 
                     <div class="glass kpi-card cell c-3">
-                        <span class="kpi-label">EWMA VOL (σ) / TILTED DRIFT (μ)</span>
+                        <span class="kpi-label">EWMA vol (σ) / tilted drift (μ)</span>
                         <span class="kpi-val" data-odo="mc.sigmu">{{ results.sigma_annual_pct }}% <span class="muted">/</span> {{ "+" if results.mu_annual_pct > 0 else "" }}{{ results.mu_annual_pct }}%</span>
                         <span class="kpi-delta muted">ANNUALIZED RISKMETRICS (λ=0.94)</span>
                         <p class="kpi-note">Recent volatility shocks are weighted most heavily, so the cone widens when markets get rough.</p>
@@ -414,10 +434,10 @@
                 <div class="bento">
                     <section class="glass cell c-7">
                         <div class="panel-header">
-                            <span>// HEAD-TO-HEAD STRATEGY BENCHMARK (IDENTICAL 30% OOS WINDOW)</span>
-                            <span class="mono-dim">CLICK ANY STRATEGY TO SWITCH</span>
+                            <span>Head-to-head strategy benchmark</span>
+                            <span class="mono-dim">Identical 30% OOS window · click a row to switch</span>
                         </div>
-                        <div class="table-scroll">
+                        <div class="table-scroll" data-lenis-prevent>
                             <table class="trade-table">
                                 <thead>
                                     <tr>
@@ -458,8 +478,8 @@
 
                     <section class="glass cell c-5">
                         <div class="panel-header">
-                            <span>// RANDOM FOREST FEATURE ATTRIBUTION</span>
-                            <span class="mono-dim">GINI_IMPORTANCE</span>
+                            <span>Random forest feature attribution</span>
+                            <span class="mono-dim">Gini importance</span>
                         </div>
                         <div class="feat-list">
                             {% for item in results.importances %}
@@ -476,11 +496,11 @@
 
                     <section class="glass cell c-12">
                         <div class="panel-header">
-                            <span>// EXECUTION TRADE LEDGER ({{ results.trades }} ORDERS // {{ results.win_rate }}% WIN RATE)</span>
-                            <span class="mono-dim">NEWEST FIRST</span>
+                            <span>Execution trade ledger ({{ results.trades }} orders, {{ results.win_rate }}% win rate)</span>
+                            <span class="mono-dim">Newest first</span>
                         </div>
                         {% if results.trade_log %}
-                        <div class="table-scroll tall">
+                        <div class="table-scroll tall" data-lenis-prevent>
                             <table class="trade-table">
                                 <thead>
                                     <tr>
@@ -517,7 +537,7 @@
                             </table>
                         </div>
                         {% else %}
-                        <div class="mono-dim empty-note">NO TRADES TRIGGERED AT {{ form.confidence|int }}% CONVICTION. LOWER THRESHOLD TO GENERATE SIGNALS.</div>
+                        <div class="mono-dim empty-note">No trades triggered at {{ form.confidence|int }}% conviction. Lower the threshold to generate signals.</div>
                         {% endif %}
                     </section>
                 </div>
@@ -525,29 +545,29 @@
             </div><!-- End #terminalOutput -->
         </div><!-- End #view-terminal -->
 
-        <!-- TAB 2: PORTFOLIO LAB -->
+        <!-- ===================== TAB 2: PORTFOLIO LAB ===================== -->
         <div id="view-portfolio" class="tab-view">
             <section class="hero hero-plain">
                 <canvas class="hero-fx" data-fx="corr" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[02] MULTI-ASSET CORRELATION &amp; DIVERSIFICATION ENGINE</div>
-                        <h1>PORTFOLIO <span class="gold-grad">LAB.</span></h1>
+                        <div class="kicker">[02] Multi-asset correlation &amp; diversification engine</div>
+                        <h1>Portfolio <em class="accent">lab.</em></h1>
                         <p>Expose hidden correlation traps across 2–6 stocks, compare Equal-Weight vs. Analytical Minimum-Variance allocations, and measure correlated 95% VaR &amp; CVaR.</p>
                     </div>
                 </div>
             </section>
 
             <div class="bento deck">
-                <section class="glass cell c-8">
+                <section class="glass cell c-8" data-reveal>
                     <div class="panel-header">
-                        <span>// MULTI-ASSET PORTFOLIO DECK</span>
-                        <span class="mono-dim">CHOLESKY CORRELATED GBM</span>
+                        <span>Multi-asset portfolio deck</span>
+                        <span class="mono-dim">Cholesky-correlated GBM</span>
                     </div>
                     <form id="portfolioForm">
                         <div class="form-grid">
                             <div class="field span-2">
-                                <label for="portTickers">COMMA-SEPARATED TICKERS (2 TO 6 ASSETS)</label>
+                                <label for="portTickers">Comma-separated tickers (2 to 6 assets)</label>
                                 <input type="text" id="portTickers" value="RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS" autocomplete="off" spellcheck="false" required />
                                 <div class="preset-row">
                                     <button type="button" class="port-preset" data-tickers="RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS">NSE Bluechips</button>
@@ -556,11 +576,11 @@
                                 </div>
                             </div>
                             <div class="field">
-                                <label for="portCapital">PORTFOLIO CAPITAL</label>
+                                <label for="portCapital">Portfolio capital</label>
                                 <input type="text" inputmode="decimal" id="portCapital" value="100000" autocomplete="off" required />
                             </div>
                             <div class="field">
-                                <label for="portDays">RISK HORIZON (TRADING DAYS)</label>
+                                <label for="portDays">Risk horizon (trading days)</label>
                                 <select id="portDays">
                                     <option value="21">21 DAYS // ~1 MONTH</option>
                                     <option value="60" selected>60 DAYS // ~1 QUARTER</option>
@@ -568,15 +588,15 @@
                                 </select>
                             </div>
                         </div>
-                        <button type="submit" class="launch-btn" id="portSubmitBtn" >
-                            <span>RUN CORRELATION MATRIX &amp; PORTFOLIO VaR</span>
+                        <button type="submit" class="launch-btn" id="portSubmitBtn">
+                            <span>Run correlation matrix &amp; portfolio VaR</span>
                             <span>↗</span>
                         </button>
                     </form>
                 </section>
 
-                <aside class="glass cell c-4 ticket">
-                    <div class="panel-header"><span>// WHAT YOU GET</span></div>
+                <aside class="glass cell c-4 ticket" data-reveal>
+                    <div class="panel-header"><span>What you get</span></div>
                     <ul class="plain-list">
                         <li><b>Correlation heatmap.</b> Red cells flag pairs that move together and add little protection.</li>
                         <li><b>Two allocations.</b> Equal weight next to the analytical minimum-variance mix.</li>
@@ -589,62 +609,62 @@
             <div id="portfolioResults"></div>
         </div>
 
-        <!-- TAB 3: QUANT MATH -->
+        <!-- ===================== TAB 3: QUANT MATH ===================== -->
         <div id="view-math" class="tab-view">
             <section class="hero hero-plain">
                 <canvas class="hero-fx" data-fx="fan" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[03] INSTITUTIONAL RISK &amp; ML ARCHITECTURE</div>
-                        <h1>QUANT <span class="gold-grad">MATH.</span></h1>
-                        <p>Every model and risk equation running inside <code>api/strategies.py</code>—built with zero look-ahead bias. Each figure below is live: drag the sliders and the math redraws in your browser.</p>
+                        <div class="kicker">[03] Institutional risk &amp; ML architecture</div>
+                        <h1>Quant <em class="accent">math.</em></h1>
+                        <p>Every model and risk equation running inside <code>api/strategies.py</code>, built with zero look-ahead bias. Each figure below is live: drag the sliders and the math redraws in your browser.</p>
                     </div>
                 </div>
             </section>
 
             <div class="bento">
-                <article class="glass math-card highlight cell c-7">
-                    <span class="kpi-label">01 // CHRONOLOGICAL 70/30 OOS</span>
-                    <h3 class="math-title">Zero Leakage</h3>
+                <article class="glass math-card highlight cell c-7" data-reveal>
+                    <span class="kpi-label">01 / Chronological 70/30 OOS</span>
+                    <h3 class="math-title">Zero leakage</h3>
                     <p class="muted">Features use only backward-looking windows. Random Forest &amp; HistGradientBoosting train strictly on the oldest 70% of bars and execute on the unseen final 30% with fee drag.</p>
                     <code class="eq">train: bars 1 … 0.7N &nbsp;|&nbsp; trade: bars 0.7N … N</code>
                     <div class="viz" data-viz="split" role="img" aria-label="Animated timeline: the model is fit on the oldest 70% of bars, then a cursor walks the unseen 30% while its lookback window only ever points backward."></div>
                 </article>
 
-                <article class="glass math-card cell c-5">
-                    <span class="kpi-label">02 // CIRCULAR-SHIFT PERMUTATION</span>
-                    <h3 class="math-title acid">p-Value Audit</h3>
-                    <p class="muted">Rotates your position vector 300 times while keeping market exposure and turnover identical—testing whether entry timing genuinely beat random luck.</p>
+                <article class="glass math-card cell c-5" data-reveal>
+                    <span class="kpi-label">02 / Circular-shift permutation</span>
+                    <h3 class="math-title acid">p-value audit</h3>
+                    <p class="muted">Rotates your position vector 300 times while keeping market exposure and turnover identical, testing whether entry timing genuinely beat random luck.</p>
                     <code class="eq">p = (1 + #{Sharpe<sub>shifted</sub> ≥ Sharpe<sub>actual</sub>}) / (1 + n)</code>
                     <div class="viz" data-viz="perm" role="img" aria-label="Histogram of Sharpe ratios from 300 circular shifts of a strategy, with the real Sharpe marked and a live p-value."></div>
                 </article>
 
-                <article class="glass math-card cell c-5">
-                    <span class="kpi-label">03 // RISKMETRICS EWMA (λ = 0.94)</span>
+                <article class="glass math-card cell c-5" data-reveal>
+                    <span class="kpi-label">03 / RiskMetrics EWMA (λ = 0.94)</span>
                     <h3 class="math-title">Dynamic σ</h3>
                     <p class="muted">Exponentially weights recent variance shocks so sudden volatility spikes immediately widen your Monte Carlo cone instead of getting diluted by old calm periods.</p>
                     <code class="eq">σ²<sub>t</sub> = λ·σ²<sub>t−1</sub> + (1 − λ)·r²<sub>t</sub></code>
                     <div class="viz" data-viz="ewma" role="img" aria-label="Chart comparing EWMA volatility with a 60-day rolling volatility after a sudden volatility shock, with an adjustable decay factor lambda."></div>
                 </article>
 
-                <article class="glass math-card highlight cell c-7">
-                    <span class="kpi-label">04 // ML-TILTED GBM + ANTITHETIC Z</span>
-                    <h3 class="math-title acid">Variance Cut 50%</h3>
+                <article class="glass math-card highlight cell c-7" data-reveal>
+                    <span class="kpi-label">04 / ML-tilted GBM + antithetic Z</span>
+                    <h3 class="math-title acid">Variance cut 50%</h3>
                     <p class="muted">Simulates paired (Z, -Z) Geometric Brownian Motion paths where annualized drift μ is lightly tilted by the live Random Forest P(Up) probability.</p>
                     <code class="eq">S<sub>t+Δt</sub> = S<sub>t</sub> · exp((μ − ½σ²)Δt + σ√Δt · Z)</code>
                     <div class="viz" data-viz="gbm" role="img" aria-label="Animated fan of Geometric Brownian Motion price paths built from antithetic pairs, with 5th, 50th and 95th percentile lines and a terminal distribution."></div>
                 </article>
 
-                <article class="glass math-card cell c-6">
-                    <span class="kpi-label">05 // 95% CVaR (EXPECTED SHORTFALL)</span>
-                    <h3 class="math-title neg-text">Tail Average</h3>
-                    <p class="muted">While 95% VaR marks the 5th-percentile loss threshold, CVaR computes the mean loss across all worst-5% crash scenarios—the Basel III institutional standard.</p>
+                <article class="glass math-card cell c-6" data-reveal>
+                    <span class="kpi-label">05 / 95% CVaR (expected shortfall)</span>
+                    <h3 class="math-title neg-text">Tail average</h3>
+                    <p class="muted">While 95% VaR marks the 5th-percentile loss threshold, CVaR computes the mean loss across all worst-5% crash scenarios, the Basel III institutional standard.</p>
                     <code class="eq">VaR = −q<sub>5</sub>(R) &nbsp;|&nbsp; CVaR = −E[R | R ≤ q<sub>5</sub>]</code>
                     <div class="viz" data-viz="var" role="img" aria-label="Histogram of simulated returns with a fat left tail, shading the worst tail and marking VaR and CVaR for an adjustable confidence level."></div>
                 </article>
 
-                <article class="glass math-card cell c-6">
-                    <span class="kpi-label">06 // CONTINUOUS HALF-KELLY</span>
+                <article class="glass math-card cell c-6" data-reveal>
+                    <span class="kpi-label">06 / Continuous half-Kelly</span>
                     <h3 class="math-title pos">0.5 × (μ / σ²)</h3>
                     <p class="muted">Converts expected drift and variance into an optimal unleveraged capital fraction, halved to cut drawdown volatility in half while retaining 75% of compound growth.</p>
                     <code class="eq">f* = μ / σ² &nbsp;|&nbsp; f<sub>½</sub> = ½ · f*</code>
@@ -653,37 +673,44 @@
             </div>
         </div>
 
-        <!-- TAB 4: FAQs -->
+        <!-- ===================== TAB 4: FAQs ===================== -->
         <div id="view-faq" class="tab-view">
             <section class="hero hero-plain">
                 <canvas class="hero-fx" data-fx="corr" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[04] FREQUENTLY ASKED QUESTIONS</div>
-                        <h1>SYSTEM <span class="gold-grad">FAQS.</span></h1>
+                        <div class="kicker">[04] Frequently asked questions</div>
+                        <h1>Straight <em class="accent">answers.</em></h1>
                         <p>Key concepts behind backtesting realism, statistical significance, and position sizing.</p>
                     </div>
                 </div>
             </section>
 
             <section class="faq-stack">
-                <details class="glass faq-item" open>
+                <details class="glass faq-item" open data-reveal>
                     <summary><h3>Why can a strategy with +20% return still fail the Permutation Audit?</h3></summary>
                     <p class="muted">If a stock rallied +35% during the test window, almost any random long timing makes money. The circular-shift permutation test isolates pure timing skill from passive market drift.</p>
                 </details>
-                <details class="glass faq-item">
+                <details class="glass faq-item" data-reveal>
                     <summary><h3>Why does the app recommend Half-Kelly instead of Full Kelly?</h3></summary>
                     <p class="muted">Full Kelly assumes your future drift (μ) and volatility (σ) estimates have zero estimation error. Institutional desks use Half-Kelly as a practical safety margin against regime shifts.</p>
                 </details>
-                <details class="glass faq-item">
+                <details class="glass faq-item" data-reveal>
                     <summary><h3>What does the Diversification Ratio in Portfolio Lab mean?</h3></summary>
                     <p class="muted">It compares the weighted average volatility of your individual stocks against your combined portfolio volatility. A ratio above 1.25 indicates meaningful correlation reduction; near 1.00 means your stocks move in lockstep.</p>
                 </details>
             </section>
         </div>
+
+        <footer class="foot">
+            <span><b>Hindsight Capital v4.0</b> &nbsp;·&nbsp; Educational simulation. Not investment advice.</span>
+            <span>Simulated results do not predict future performance.</span>
+        </footer>
     </div>
+    </main>
 
     <div class="toast-host" id="toastHost" aria-live="polite"></div>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.27/dist/lenis.min.js"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
