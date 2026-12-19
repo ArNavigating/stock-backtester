@@ -3,23 +3,46 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#05070A" />
+    <meta name="theme-color" content="#04060B" />
     <title>HINDSIGHT CAPITAL // V4.0 RISK &amp; ALPHA ENGINE</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+    <script>
+        (function () {
+            var d = document.documentElement;
+            try {
+                if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                    d.classList.add("has-intro", "intro-hold");
+                    setTimeout(function () { d.classList.remove("has-intro", "intro-hold"); }, 9000);
+                }
+            } catch (e) { /* no-op */ }
+        })();
+    </script>
 </head>
 <body>
+    <div id="intro" class="intro" aria-label="Intro animation">
+        <canvas id="introCanvas"></canvas>
+        <div class="intro-sub" id="introSub"><b>CAPITAL</b> &nbsp;//&nbsp; QUANT RISK &amp; ALPHA ENGINE</div>
+        <div class="intro-hud">
+            <div class="intro-log" id="introLog"></div>
+            <div class="intro-side"><span id="introPct">0%</span><div class="intro-meter"><i id="introBar"></i></div></div>
+        </div>
+        <button type="button" class="intro-skip" id="introSkip">SKIP INTRO ↵</button>
+    </div>
+    <div class="intro-ring" id="introRing" aria-hidden="true"></div>
+    <div class="scroll-progress" id="scrollProg" aria-hidden="true"><i></i></div>
+    <div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
     <div class="ambient" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i></div>
 
     <div class="wrapper">
         <header class="top-bar glass">
-            <div class="brand">
+            <div class="brand" id="brandHome" role="button" tabindex="0" title="Replay intro">
                 <svg class="brand-mark" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
                     <rect x="1" y="1" width="26" height="26" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.35" />
                     <path d="M5 19 L10.5 13 L15 16.5 L22.5 8" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                    <circle cx="22.5" cy="8" r="2.2" fill="#00E5FF" />
+                    <circle cx="22.5" cy="8" r="2.2" fill="#8B9BFF" />
                 </svg>
                 <span class="brand-name">HINDSIGHT CAPITAL <span class="gold">// V4.0</span></span>
             </div>
@@ -35,7 +58,7 @@
             <div class="top-meta">
                 <span class="badge live"><i class="pulse-dot"></i>ENGINE LIVE</span>
                 <span class="badge" id="utcClock">--:--:-- UTC</span>
-                <button type="button" class="nav-cta" data-tab="portfolio">Portfolio Risk ↗</button>
+                <button type="button" class="nav-cta" data-tab="portfolio" data-magnetic>Portfolio Risk ↗</button>
             </div>
         </header>
 
@@ -173,7 +196,7 @@
                             </div>
                         </div>
 
-                        <button type="submit" class="launch-btn" id="submitBtn">
+                        <button type="submit" class="launch-btn" id="submitBtn" data-magnetic>
                             <span>LAUNCH QUANT AUDIT &amp; MONTE CARLO SIMULATION</span>
                             <span>↗</span>
                         </button>
@@ -505,6 +528,7 @@
         <!-- TAB 2: PORTFOLIO LAB -->
         <div id="view-portfolio" class="tab-view">
             <section class="hero hero-plain">
+                <canvas class="hero-fx" data-fx="corr" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
                         <div class="kicker">[02] MULTI-ASSET CORRELATION &amp; DIVERSIFICATION ENGINE</div>
@@ -544,7 +568,7 @@
                                 </select>
                             </div>
                         </div>
-                        <button type="submit" class="launch-btn" id="portSubmitBtn">
+                        <button type="submit" class="launch-btn" id="portSubmitBtn" data-magnetic>
                             <span>RUN CORRELATION MATRIX &amp; PORTFOLIO VaR</span>
                             <span>↗</span>
                         </button>
@@ -568,58 +592,71 @@
         <!-- TAB 3: QUANT MATH -->
         <div id="view-math" class="tab-view">
             <section class="hero hero-plain">
+                <canvas class="hero-fx" data-fx="fan" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
                         <div class="kicker">[03] INSTITUTIONAL RISK &amp; ML ARCHITECTURE</div>
                         <h1>QUANT <span class="gold-grad">MATH.</span></h1>
-                        <p>Every model and risk equation running inside <code>api/strategies.py</code>—built with zero look-ahead bias.</p>
+                        <p>Every model and risk equation running inside <code>api/strategies.py</code>—built with zero look-ahead bias. Each figure below is live: drag the sliders and the math redraws in your browser.</p>
                     </div>
                 </div>
             </section>
 
             <div class="bento">
-                <div class="glass kpi-card highlight cell c-7">
+                <article class="glass math-card highlight cell c-7">
                     <span class="kpi-label">01 // CHRONOLOGICAL 70/30 OOS</span>
-                    <span class="kpi-val">Zero Leakage</span>
+                    <h3 class="math-title">Zero Leakage</h3>
                     <p class="muted">Features use only backward-looking windows. Random Forest &amp; HistGradientBoosting train strictly on the oldest 70% of bars and execute on the unseen final 30% with fee drag.</p>
                     <code class="eq">train: bars 1 … 0.7N &nbsp;|&nbsp; trade: bars 0.7N … N</code>
-                </div>
-                <div class="glass kpi-card cell c-5">
+                    <div class="viz" data-viz="split" role="img" aria-label="Animated timeline: the model is fit on the oldest 70% of bars, then a cursor walks the unseen 30% while its lookback window only ever points backward."></div>
+                </article>
+
+                <article class="glass math-card cell c-5">
                     <span class="kpi-label">02 // CIRCULAR-SHIFT PERMUTATION</span>
-                    <span class="kpi-val acid">p-Value Audit</span>
+                    <h3 class="math-title acid">p-Value Audit</h3>
                     <p class="muted">Rotates your position vector 300 times while keeping market exposure and turnover identical—testing whether entry timing genuinely beat random luck.</p>
                     <code class="eq">p = (1 + #{Sharpe<sub>shifted</sub> ≥ Sharpe<sub>actual</sub>}) / (1 + n)</code>
-                </div>
-                <div class="glass kpi-card cell c-5">
+                    <div class="viz" data-viz="perm" role="img" aria-label="Histogram of Sharpe ratios from 300 circular shifts of a strategy, with the real Sharpe marked and a live p-value."></div>
+                </article>
+
+                <article class="glass math-card cell c-5">
                     <span class="kpi-label">03 // RISKMETRICS EWMA (λ = 0.94)</span>
-                    <span class="kpi-val">Dynamic σ</span>
+                    <h3 class="math-title">Dynamic σ</h3>
                     <p class="muted">Exponentially weights recent variance shocks so sudden volatility spikes immediately widen your Monte Carlo cone instead of getting diluted by old calm periods.</p>
                     <code class="eq">σ²<sub>t</sub> = λ·σ²<sub>t−1</sub> + (1 − λ)·r²<sub>t</sub></code>
-                </div>
-                <div class="glass kpi-card cell c-7">
+                    <div class="viz" data-viz="ewma" role="img" aria-label="Chart comparing EWMA volatility with a 60-day rolling volatility after a sudden volatility shock, with an adjustable decay factor lambda."></div>
+                </article>
+
+                <article class="glass math-card highlight cell c-7">
                     <span class="kpi-label">04 // ML-TILTED GBM + ANTITHETIC Z</span>
-                    <span class="kpi-val acid">Variance Cut 50%</span>
+                    <h3 class="math-title acid">Variance Cut 50%</h3>
                     <p class="muted">Simulates paired (Z, -Z) Geometric Brownian Motion paths where annualized drift μ is lightly tilted by the live Random Forest P(Up) probability.</p>
                     <code class="eq">S<sub>t+Δt</sub> = S<sub>t</sub> · exp((μ − ½σ²)Δt + σ√Δt · Z)</code>
-                </div>
-                <div class="glass kpi-card cell c-6">
+                    <div class="viz" data-viz="gbm" role="img" aria-label="Animated fan of Geometric Brownian Motion price paths built from antithetic pairs, with 5th, 50th and 95th percentile lines and a terminal distribution."></div>
+                </article>
+
+                <article class="glass math-card cell c-6">
                     <span class="kpi-label">05 // 95% CVaR (EXPECTED SHORTFALL)</span>
-                    <span class="kpi-val neg-text">Tail Average</span>
+                    <h3 class="math-title neg-text">Tail Average</h3>
                     <p class="muted">While 95% VaR marks the 5th-percentile loss threshold, CVaR computes the mean loss across all worst-5% crash scenarios—the Basel III institutional standard.</p>
                     <code class="eq">VaR = −q<sub>5</sub>(R) &nbsp;|&nbsp; CVaR = −E[R | R ≤ q<sub>5</sub>]</code>
-                </div>
-                <div class="glass kpi-card cell c-6">
+                    <div class="viz" data-viz="var" role="img" aria-label="Histogram of simulated returns with a fat left tail, shading the worst tail and marking VaR and CVaR for an adjustable confidence level."></div>
+                </article>
+
+                <article class="glass math-card cell c-6">
                     <span class="kpi-label">06 // CONTINUOUS HALF-KELLY</span>
-                    <span class="kpi-val pos">0.5 × (μ / σ²)</span>
+                    <h3 class="math-title pos">0.5 × (μ / σ²)</h3>
                     <p class="muted">Converts expected drift and variance into an optimal unleveraged capital fraction, halved to cut drawdown volatility in half while retaining 75% of compound growth.</p>
                     <code class="eq">f* = μ / σ² &nbsp;|&nbsp; f<sub>½</sub> = ½ · f*</code>
-                </div>
+                    <div class="viz" data-viz="kelly" role="img" aria-label="Growth rate against bet size showing the Kelly peak, the half-Kelly point and the zone where growth turns negative, with a race between full Kelly, half Kelly and a chosen bet size."></div>
+                </article>
             </div>
         </div>
 
         <!-- TAB 4: FAQs -->
         <div id="view-faq" class="tab-view">
             <section class="hero hero-plain">
+                <canvas class="hero-fx" data-fx="corr" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
                         <div class="kicker">[04] FREQUENTLY ASKED QUESTIONS</div>
