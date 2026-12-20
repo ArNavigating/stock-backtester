@@ -1566,7 +1566,7 @@
             cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             var tg = buildTargets();
-            var nT = Math.min(tg.pts.length, W < 700 ? 1900 : 5200), nD = W < 700 ? 140 : 380;
+            var nT = Math.min(tg.pts.length, W < 700 ? 1900 : 5200), nD = W < 700 ? 30 : 80;
             if (first) {
                 for (var i = 0; i < nT + nD; i++) {
                     parts.push({ x: 0, y: 0, vx: 0, vy: 0, tx: null, ty: null, ph: Math.random() * 6.283, g: 0, k: 0.5 + Math.random() * 1.1, ux: 0, uy: 0 });
@@ -1772,8 +1772,8 @@
         c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         var colors = ["#C6FF3A", "#C6FF3A", "#FFFFFF", "#FFFFFF", "#9A9A9A", "#C6FF3A", "#FFFFFF"], ps = [], i;
-        for (i = 0; i < 150; i++) {
-            var a = Math.random() * 6.283, sp = 2 + Math.random() * 9;
+        for (i = 0; i < 26; i++) {
+            var a = Math.random() * 6.283, sp = 1.5 + Math.random() * 4.5;
             ps.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3, r: Math.random() * 6.283, vr: (Math.random() - 0.5) * 0.4, s: 3 + Math.random() * 4, c: colors[i % colors.length], l: 1 });
         }
         cancelAnimationFrame(burstRaf);
