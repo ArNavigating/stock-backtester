@@ -200,7 +200,7 @@
     function initTabs() {
         var nav = $("#topNav"), dock = $("#dock");
         if (!nav) return;
-        var ORDER = ["terminal", "portfolio", "math", "faq"];
+        var ORDER = ["terminal", "portfolio", "hedge", "plan", "math", "faq"];
         var current = "terminal";
         var sets = [
             { glider: $(".nav-glider", nav), btns: $$(".nav-pill", nav) },
@@ -258,7 +258,7 @@
             var t = e.target;
             if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
             var i = -1, k = e.key;
-            if (k >= "1" && k <= "4") i = parseInt(k, 10) - 1;
+            if (k >= "1" && k <= "6") i = parseInt(k, 10) - 1;
             else if (k === "]") i = (ORDER.indexOf(current) + 1) % ORDER.length;
             else if (k === "[") i = (ORDER.indexOf(current) + ORDER.length - 1) % ORDER.length;
             if (i < 0) return;
@@ -1347,6 +1347,402 @@
     }
 
     /* =====================================================================
+       LABS: Hedging lab + Long-term plan. Results are drawn as inline SVG.
+       ===================================================================== */
+    var UNH = "rgba(255,255,255,0.5)", LIME = "#C6FF3A", WHITE = "#FFFFFF", GREY = "#8E8E8E";
+
+    function amt(cur, v, dec) {
+        v = Number(v);
+        var s = Math.abs(v).toLocaleString(cur === "\u20b9" ? "en-IN" : "en-US", { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 });
+        return (v < 0 ? "-" : "") + cur + s;
+    }
+    function compact(cur, v) {
+        v = Number(v);
+        var a = Math.abs(v), sgn = v < 0 ? "-" : "";
+        if (cur === "\u20b9") {
+            if (a >= 1e7) return sgn + cur + (a / 1e7).toFixed(2) + " Cr";
+            if (a >= 1e5) return sgn + cur + (a / 1e5).toFixed(2) + " L";
+            if (a >= 1e3) return sgn + cur + (a / 1e3).toFixed(1) + "K";
+            return sgn + cur + a.toFixed(0);
+        }
+        if (a >= 1e9) return sgn + cur + (a / 1e9).toFixed(2) + "B";
+        if (a >= 1e6) return sgn + cur + (a / 1e6).toFixed(2) + "M";
+        if (a >= 1e3) return sgn + cur + (a / 1e3).toFixed(1) + "K";
+        return sgn + cur + a.toFixed(0);
+    }
+    function pc(v, d) { return Number(v).toFixed(d == null ? 1 : d) + "%"; }
+    function sgn(v, d) { v = Number(v); return (v > 0 ? "+" : "") + v.toFixed(d == null ? 1 : d) + "%"; }
+    function cleanNum(id) {
+        var el = document.getElementById(id);
+        return el ? String(el.value).replace(/[^0-9.\-]/g, "") : "";
+    }
+    function lineKey(color, label, dash) {
+        return '<span><i style="display:inline-block;width:16px;height:0;border-top:2px ' + (dash ? "dashed " : "solid ") + color + ';margin-right:7px;vertical-align:middle"></i>' + label + "</span>";
+    }
+    function niceTicks(lo, hi, n) {
+        var span = hi - lo;
+        if (!(span > 0)) return [lo];
+        var step = Math.pow(10, Math.floor(Math.log(span / n) / Math.LN10)), err = span / n / step;
+        step *= err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1;
+        var t = [], v = Math.ceil(lo / step - 1e-9) * step;
+        while (v <= hi + step * 1e-9) { t.push(+v.toFixed(10)); v += step; }
+        return t;
+    }
+
+    /* A small, dependency-free line / band chart. Returns an SVG string. */
+    function svgChart(o) {
+        var NARROW = window.innerWidth < 700, W = NARROW ? 440 : 760, H = o.h || 330, L = NARROW ? Math.min(o.l || 64, 58) : (o.l || 64), R = NARROW ? Math.min(o.r || 78, 26) : (o.r || 78), T = 14, B = 34, iw = W - L - R, ih = H - T - B, i;
+        var xmin = o.xmin, xmax = o.xmax, ymin = Infinity, ymax = -Infinity;
+        function eat(a) { for (var k = 0; k < a.length; k++) { if (a[k] < ymin) ymin = a[k]; if (a[k] > ymax) ymax = a[k]; } }
+        (o.series || []).forEach(function (s) { eat(s.y); });
+        (o.bands || []).forEach(function (b) { eat(b.lo); eat(b.hi); });
+        (o.hlines || []).forEach(function (l) { if (!l.noscale) eat([l.y]); });
+        var pad = (ymax - ymin) * 0.06 || 1;
+        ymin = o.ymin != null ? o.ymin : ymin - pad;
+        ymax = o.ymax != null ? o.ymax : ymax + pad;
+        function X(x) { return L + (x - xmin) / ((xmax - xmin) || 1) * iw; }
+        function Y(y) { return T + (1 - (y - ymin) / ((ymax - ymin) || 1)) * ih; }
+        var f = function (n) { return n.toFixed(1); };
+        var out = '<svg class="viz-svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.label || "chart") + '">';
+
+        var yt = niceTicks(ymin, ymax, 5);
+        out += '<g class="grid">';
+        yt.forEach(function (v) { out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(v)) + '" y2="' + f(Y(v)) + '"/>'; });
+        out += "</g>";
+        yt.forEach(function (v) { out += '<text x="' + (L - 10) + '" y="' + f(Y(v) + 3.5) + '" text-anchor="end">' + esc(o.yFmt ? o.yFmt(v) : v) + "</text>"; });
+        (o.xTicks || []).forEach(function (t) { out += '<text x="' + f(X(t.x)) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(t.label) + "</text>"; });
+        if (o.zero && ymin < 0 && ymax > 0) out += '<line class="axis-zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(0)) + '" y2="' + f(Y(0)) + '"/>';
+
+        (o.bands || []).forEach(function (b) {
+            var d = "";
+            for (i = 0; i < b.x.length; i++) d += (i ? "L" : "M") + f(X(b.x[i])) + " " + f(Y(b.hi[i]));
+            for (i = b.x.length - 1; i >= 0; i--) d += "L" + f(X(b.x[i])) + " " + f(Y(b.lo[i]));
+            out += '<path class="band" d="' + d + 'Z" style="fill:' + b.c + ";--op:" + (b.op == null ? 0.2 : b.op) + '"/>';
+        });
+        (o.hlines || []).forEach(function (l) {
+            out += '<line class="ref" x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(l.y)) + '" y2="' + f(Y(l.y)) + '" style="stroke:' + l.c + '"/>';
+            if (l.label) out += '<text x="' + (L + 8) + '" y="' + f(Y(l.y) - 7) + '" style="fill:' + l.c + '">' + esc(l.label) + "</text>";
+        });
+        (o.vlines || []).forEach(function (l) {
+            out += '<line class="ref" x1="' + f(X(l.x)) + '" x2="' + f(X(l.x)) + '" y1="' + T + '" y2="' + (T + ih) + '" style="stroke:' + l.c + '"/>';
+            if (l.label) out += '<text x="' + f(X(l.x) + 7) + '" y="' + (T + 12) + '" style="fill:' + l.c + '">' + esc(l.label) + "</text>";
+        });
+        (o.series || []).forEach(function (s) {
+            var d = "";
+            for (i = 0; i < s.y.length; i++) d += (i ? "L" : "M") + f(X(s.x[i])) + " " + f(Y(s.y[i]));
+            if (s.area) {
+                var base = Y(Math.max(ymin, 0));
+                out += '<path class="band" d="' + d + "L" + f(X(s.x[s.x.length - 1])) + " " + f(base) + "L" + f(X(s.x[0])) + " " + f(base) + 'Z" style="fill:' + s.c + ";--op:" + (s.area === true ? 0.14 : s.area) + '"/>';
+            }
+            out += '<path class="ln ' + (s.dash ? "fade" : "draw") + '"' + (s.dash ? ' stroke-dasharray="' + s.dash + '"' : ' pathLength="1"') + ' d="' + d + '" style="stroke:' + s.c + ";stroke-width:" + (s.w || 2) + '"/>';
+            if (s.label) out += '<text class="end" x="' + f(X(s.x[s.x.length - 1]) + 8) + '" y="' + f(Y(s.y[s.y.length - 1]) + 3.5) + '" style="fill:' + s.c + '">' + esc(s.label) + "</text>";
+        });
+        (o.points || []).forEach(function (p) {
+            out += '<circle cx="' + f(X(p.x)) + '" cy="' + f(Y(p.y)) + '" r="4" style="fill:' + p.c + '"/>';
+        });
+        return out + "</svg>";
+    }
+
+    /* shared submit -> fetch -> render flow for both labs */
+    function labForm(cfg) {
+        var form = document.getElementById(cfg.form);
+        if (!form) return;
+        form.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            var btn = document.getElementById(cfg.button), out = document.getElementById(cfg.out), orig = btn.innerHTML;
+            btn.innerHTML = "<span>" + cfg.busy + '</span><span class="spin" aria-hidden="true"></span>';
+            btn.disabled = true;
+            try {
+                var res = await fetch(cfg.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cfg.payload()) });
+                var d;
+                try { d = await res.json(); } catch (_) { throw new Error("The server sent an unreadable reply (it may have timed out). Please try again."); }
+                if (!res.ok) throw new Error(d.error || "Request failed");
+                out.classList.remove("boot-in");
+                out.innerHTML = cfg.render(d);
+                $$(".glass, .section-head", out).forEach(function (el, i) { el.style.setProperty("--bi", i); });
+                void out.offsetWidth;
+                out.classList.add("boot-in");
+                setTimeout(function () { scrollToY(out.getBoundingClientRect().top + window.scrollY - 130); }, 80);
+            } catch (err) {
+                out.innerHTML = '<section class="glass cell error-box">[!] ' + esc(err.message) + "</section>";
+            } finally {
+                btn.innerHTML = orig;
+                btn.disabled = false;
+            }
+        });
+    }
+
+    function initLabPresets() {
+        $$(".lab-preset").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var t = document.getElementById(btn.getAttribute("data-target"));
+                if (t) t.value = btn.getAttribute("data-value");
+            });
+        });
+    }
+
+    /* ---------------------------------------------------------------- hedging */
+    var HEDGE_SHORT = { put: "PROTECTIVE PUT", collar: "COLLAR", beta: "MARKET HEDGE" };
+
+    function renderHedge(d) {
+        var cur = d.currency, by = {};
+        d.strategies.forEach(function (s) { by[s.key] = s; });
+        var u = by.unhedged, pu = by.put, co = by.collar, be = by.beta;
+        var best = d.best_value_key, low = d.lowest_cvar_key;
+        var money = function (v) { return amt(cur, v); };
+        var neg = function (v) { return '<span class="neg-text">' + esc(v) + "</span>"; };
+
+        var chip = best
+            ? '<span class="verdict win">BEST VALUE: ' + HEDGE_SHORT[best] + "</span>"
+            : '<span class="verdict loss">NO HEDGE REDUCED TAIL RISK</span>';
+
+        /* KPI cards */
+        var costTxt = function (s) { return s.cost_amount < 0 ? "CREDIT " + money(-s.cost_amount) : money(s.cost_amount); };
+        var kpi =
+            '<div class="glass kpi-card highlight cell c-3">' +
+                '<span class="kpi-label">UNHEDGED 95% CVaR</span>' +
+                '<span class="kpi-val neg-text">-' + money(u.cvar_amount).replace("-", "") + "</span>" +
+                '<span class="kpi-delta muted">-' + pc(u.cvar_pct) + " AVERAGE OF THE WORST 5% OF OUTCOMES</span>" +
+                '<p class="kpi-note">Over ' + d.horizon_days + " trading days, using " + pc(d.sigma_realized_pct, 0) + " annual volatility.</p>" +
+            "</div>" +
+            '<div class="glass kpi-card cell c-3">' +
+                '<span class="kpi-label">PROTECTIVE PUT &middot; ' + d.put_strike_pct + "%</span>" +
+                '<span class="kpi-val acid">' + costTxt(pu) + "</span>" +
+                '<span class="kpi-delta muted">' + pc(pu.cost_pct, 2) + " OF THE POSITION, UPFRONT</span>" +
+                '<p class="kpi-note">Worst case ' + neg(pc(pu.worst_pct)) + ". Tail loss falls to -" + pc(pu.cvar_pct) + ". Unlimited upside.</p>" +
+            "</div>" +
+            '<div class="glass kpi-card cell c-3">' +
+                '<span class="kpi-label">COLLAR &middot; ' + d.put_strike_pct + "% / " + d.call_cap_pct + "%</span>" +
+                '<span class="kpi-val acid">' + costTxt(co) + "</span>" +
+                '<span class="kpi-delta muted">' + (co.cost_pct < 0 ? "NET CREDIT " : "NET COST ") + pc(Math.abs(co.cost_pct), 2) + " OF THE POSITION</span>" +
+                '<p class="kpi-note">Worst case ' + neg(pc(co.worst_pct)) + ", best case " + sgn(co.best_pct) + ". You sell the upside above " + d.call_cap_pct + "% to pay for the floor.</p>" +
+            "</div>" +
+            '<div class="glass kpi-card cell c-3">' +
+                '<span class="kpi-label">MARKET HEDGE &middot; ' + d.benchmark + "</span>" +
+                (be
+                    ? '<span class="kpi-val acid">&beta; ' + Number(d.beta).toFixed(2) + "</span>" +
+                      '<span class="kpi-delta muted">CORRELATION ' + Number(d.correlation).toFixed(2) + " TO THE MARKET</span>" +
+                      '<p class="kpi-note">Shorting index futures cuts tail loss only to -' + pc(be.cvar_pct) + ", because most of this stock's risk is its own, not the market's.</p>"
+                    : '<span class="kpi-val muted">N/A</span><span class="kpi-delta muted">BENCHMARK DATA UNAVAILABLE</span><p class="kpi-note">Benchmark prices could not be downloaded, so the market hedge was skipped.</p>') +
+            "</div>";
+
+        /* charts */
+        var pf = d.payoff;
+        var payoff = svgChart({
+            label: "Profit and loss at expiry for each hedge", h: 320, zero: true, xmin: -40, xmax: 40,
+            yFmt: function (v) { return v + "%"; },
+            xTicks: [-40, -20, 0, 20, 40].map(function (v) { return { x: v, label: (v > 0 ? "+" : "") + v + "%" }; }),
+            vlines: [{ x: 0, c: "rgba(255,255,255,0.18)" }],
+            series: [
+                { x: pf.move_pct, y: pf.unhedged, c: UNH, w: 1.6, dash: "5 5" },
+                { x: pf.move_pct, y: pf.collar, c: WHITE, w: 2.2 },
+                { x: pf.move_pct, y: pf.put, c: LIME, w: 2.6 }
+            ]
+        });
+        var ds = d.dist, dSeries = [{ x: ds.x, y: ds.unhedged, c: UNH, w: 1.6, area: 0.1 }, { x: ds.x, y: ds.collar, c: WHITE, w: 2 }, { x: ds.x, y: ds.put, c: LIME, w: 2.4, area: 0.1 }];
+        if (be) dSeries.push({ x: ds.x, y: ds.beta, c: GREY, w: 1.6, dash: "2 4" });
+        var dens = svgChart({
+            label: "Distribution of outcomes", h: 320, ymin: 0, xmin: -50, xmax: 60, l: 44, r: 20,
+            yFmt: function (v) { return v + "%"; },
+            xTicks: [-40, -20, 0, 20, 40].map(function (v) { return { x: v, label: (v > 0 ? "+" : "") + v + "%" }; }),
+            vlines: [{ x: 0, c: "rgba(255,255,255,0.2)" }],
+            series: dSeries
+        });
+
+        /* head to head */
+        var rows = d.strategies.map(function (s) {
+            var tags = "";
+            if (s.key === best) tags += ' <span class="tag lime">BEST VALUE</span>';
+            if (s.key === low && low !== best) tags += ' <span class="tag">LOWEST TAIL RISK</span>';
+            var cost = s.key === "unhedged" ? "&mdash;" : (s.cost_amount < 0 ? "credit " + money(-s.cost_amount) : money(s.cost_amount)) + ' <span class="muted">(' + pc(s.cost_pct, 2) + ")</span>";
+            var eff = s.efficiency == null ? "&mdash;" : s.cvar_reduction_pct <= 0 ? '<span class="muted">none</span>' : Number(s.efficiency).toFixed(1) + "&times;";
+            return "<tr" + (s.key === best ? ' class="sel"' : "") + "><td><strong>" + esc(s.label) + "</strong>" + tags + "</td><td>" + cost + "</td>" +
+                "<td>" + sgn(s.mean_pct, 2) + "</td><td>-" + pc(s.var_pct) + "</td><td>-" + pc(s.cvar_pct) + "</td>" +
+                "<td>" + neg(pc(s.worst_pct)) + "</td><td>" + (s.best_pct == null ? "no cap" : sgn(s.best_pct)) + "</td><td>" + eff + "</td></tr>";
+        }).join("");
+
+        var menu = d.menu.map(function (m) {
+            return "<tr" + (m.selected ? ' class="sel"' : "") + "><td><strong>" + m.strike_pct + "%</strong> <span class=\"muted\">" + esc(cur + Number(m.strike_price).toLocaleString(cur === "\u20b9" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })) + "</span></td>" +
+                "<td>" + money(m.premium_amount) + ' <span class="muted">(' + pc(m.premium_pct, 2) + ")</span></td>" +
+                "<td>" + neg(pc(m.floor_pct)) + "</td><td>+" + pc(m.breakeven_pct, 2) + "</td><td>-" + pc(m.cvar_pct) + "</td></tr>";
+        }).join("");
+
+        return '' +
+            '<div class="section-head"><h2>Hedging ' + esc(d.ticker) + " for " + d.horizon_days + " trading days (" + money(d.capital) + ' position)</h2><div class="header-actions">' + chip + "</div></div>" +
+            '<div class="bento">' + kpi +
+                '<section class="glass cell c-7">' +
+                    '<div class="panel-header"><span>Profit &amp; loss at expiry</span><div class="legend-group">' + lineKey(UNH, "UNHEDGED", true) + lineKey(LIME, "PUT") + lineKey(WHITE, "COLLAR") + "</div></div>" +
+                    '<div class="viz-box">' + payoff + "</div>" +
+                    '<p class="fine-print">Horizontal axis is how far the stock moves by expiry. The put draws a floor under the loss; the collar adds a ceiling on the gain.</p>' +
+                "</section>" +
+                '<section class="glass cell c-5">' +
+                    '<div class="panel-header"><span>Where outcomes land</span><div class="legend-group">' + lineKey(UNH, "UNHEDGED") + lineKey(LIME, "PUT") + lineKey(WHITE, "COLLAR") + (be ? lineKey(GREY, "MARKET", true) : "") + "</div></div>" +
+                    '<div class="viz-box">' + dens + "</div>" +
+                    '<p class="fine-print">Share of ' + Number(d.n_sims).toLocaleString() + " simulations ending in each 2% band. A tall narrow hump near zero means less risk.</p>" +
+                "</section>" +
+                '<section class="glass cell c-12">' +
+                    '<div class="panel-header"><span>Head to head</span><span class="mono-dim">Same ' + Number(d.n_sims).toLocaleString() + " simulated futures</span></div>" +
+                    '<div class="table-scroll" data-lenis-prevent><table class="trade-table"><thead><tr><th>STRATEGY</th><th>UPFRONT COST</th><th>AVG RETURN</th><th>95% VaR</th><th>95% CVaR</th><th>WORST CASE</th><th>BEST CASE</th><th>TAIL RISK REMOVED PER 1% GIVEN UP</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+                "</section>" +
+                '<section class="glass cell c-7">' +
+                    '<div class="panel-header"><span>Protection menu</span><span class="mono-dim">Put at each strike</span></div>' +
+                    '<div class="table-scroll" data-lenis-prevent><table class="trade-table"><thead><tr><th>STRIKE</th><th>PREMIUM</th><th>WORST CASE</th><th>BREAK-EVEN</th><th>95% CVaR AFTER</th></tr></thead><tbody>' + menu + "</tbody></table></div>" +
+                    '<p class="fine-print">Closer strikes buy a tighter floor but cost far more. The 5%-below put is usually the knee of the curve.</p>' +
+                "</section>" +
+                '<section class="glass cell c-5">' +
+                    '<div class="panel-header"><span>Assumptions</span></div>' +
+                    '<div class="stat-list">' +
+                        "<div><span>Spot price</span><b>" + esc(cur + Number(d.spot).toLocaleString(cur === "\u20b9" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })) + "</b></div>" +
+                        "<div><span>Realized volatility</span><b>" + pc(d.sigma_realized_pct) + "</b></div>" +
+                        "<div><span>Volatility used to price options</span><b>" + pc(d.sigma_option_pct) + "</b></div>" +
+                        "<div><span>Drift used for outcomes</span><b>" + sgn(d.drift_pct) + " a year</b></div>" +
+                        "<div><span>Interest rate</span><b>" + pc(d.rate_pct) + "</b></div>" +
+                    "</div>" +
+                    '<p class="fine-print">Educational model. Real option quotes include skew, spreads and lot sizes. Drift is capped at &plusmn;25% a year so one hot streak does not flatter a hedge.</p>' +
+                "</section>" +
+            "</div>";
+    }
+
+    function initHedge() {
+        labForm({
+            form: "hedgeForm", button: "hedgeSubmitBtn", out: "hedgeResults", url: "/api/hedge",
+            busy: "Pricing options &amp; simulating outcomes…", render: renderHedge,
+            payload: function () {
+                return {
+                    ticker: document.getElementById("hedgTicker").value, capital: cleanNum("hedgCapital"),
+                    horizon_days: document.getElementById("hedgDays").value, put_strike_pct: document.getElementById("hedgStrike").value,
+                    call_cap_pct: document.getElementById("hedgCap").value, hedge_ratio_pct: document.getElementById("hedgRatio").value,
+                    iv_premium_pct: document.getElementById("hedgIv").value, period: "2y"
+                };
+            }
+        });
+    }
+
+    /* ---------------------------------------------------------------- long-term plan */
+    function renderPlan(d) {
+        var cur = d.currency, hist = d.history;
+        var C = function (v) { return compact(cur, v); };
+        var goalOn = d.goal_today > 0, odds = d.prob_goal_pct;
+        var chip = !goalOn ? '<span class="verdict loss">NO GOAL SET</span>'
+            : '<span class="verdict ' + (odds >= 70 ? "win" : "loss") + '">GOAL ODDS ' + pc(odds, 0) + "</span>";
+        var req = d.required_sip || {}, sip = d.monthly_sip;
+        var reqOk = req["80"] != null && sip >= req["80"];
+
+        var kpi =
+            '<div class="glass kpi-card highlight cell c-4">' +
+                '<span class="kpi-label">' + (goalOn ? "ODDS OF REACHING YOUR GOAL" : "MEDIAN OUTCOME") + "</span>" +
+                '<span class="kpi-val acid">' + (goalOn ? pc(odds, 0) : C(d.median_end)) + "</span>" +
+                '<span class="kpi-delta muted">' + (goalOn ? "TARGET " + C(d.goal_nominal) + " IN " + d.years + "-YEAR MONEY (" + C(d.goal_today) + " TODAY)" : d.years + " YEARS, NOMINAL") + "</span>" +
+                '<p class="kpi-note">Share of ' + Number(d.n_sims).toLocaleString() + " simulated futures that end at or above the goal, after inflation of " + pc(d.inflation_pct, 0) + " a year.</p>" +
+            "</div>" +
+            '<div class="glass kpi-card cell c-4">' +
+                '<span class="kpi-label">MEDIAN OUTCOME</span>' +
+                '<span class="kpi-val">' + C(d.median_end) + "</span>" +
+                '<span class="kpi-delta pos">' + C(d.median_end_real) + " IN TODAY'S MONEY</span>" +
+                '<p class="kpi-note">You put in ' + C(d.total_invested) + " over " + d.years + " years. Half of the runs end above this and half below.</p>" +
+            "</div>" +
+            '<div class="glass kpi-card cell c-4">' +
+                '<span class="kpi-label">BAD-LUCK CASE (5TH PERCENTILE)</span>' +
+                '<span class="kpi-val">' + C(d.p5_end) + "</span>" +
+                '<span class="kpi-delta muted">' + C(d.p5_end_real) + " IN TODAY'S MONEY</span>" +
+                '<p class="kpi-note">95 out of 100 futures beat this. Chance of ending below what you invested: ' + pc(d.prob_loss_pct) + ".</p>" +
+            "</div>";
+
+        var fanX = d.year_axis, fanTicks = [];
+        var stepT = d.years <= 10 ? 1 : 5;
+        for (var yv = 0; yv <= d.years; yv += stepT) fanTicks.push({ x: yv, label: yv + "y" });
+        var fan = svgChart({
+            label: "Range of outcomes for the investment plan", h: 300, ymin: 0, xmin: 0, xmax: d.years, l: 74, r: 24,
+            yFmt: function (v) { return C(v); }, xTicks: fanTicks,
+            hlines: goalOn ? [{ y: d.goal_nominal, c: WHITE, label: "GOAL " + C(d.goal_nominal) }] : [],
+            bands: [{ x: fanX, lo: d.p5, hi: d.p95, c: LIME, op: 0.1 }, { x: fanX, lo: d.p25, hi: d.p75, c: LIME, op: 0.2 }],
+            series: [
+                { x: fanX, y: d.invested_path, c: UNH, w: 1.6, dash: "5 5" },
+                { x: fanX, y: d.p50, c: LIME, w: 2.8 }
+            ]
+        });
+
+        var needRows = [["Coin flip", "50"], ["Comfortable", "80"], ["Near certain", "90"]].map(function (r) {
+            var v = req[r[1]];
+            return "<div><span>" + r[0] + " &middot; " + r[1] + "% odds</span><b>" + (v == null ? "n/a" : amt(cur, Math.round(v)) + " a month") + "</b></div>";
+        }).join("");
+        var need = goalOn
+            ? '<section class="glass cell c-4"><div class="panel-header"><span>The SIP you need</span></div><div class="stat-list">' + needRows +
+              "<div><span>Your SIP</span><b class=\"" + (reqOk ? "acid" : "") + "\">" + amt(cur, Math.round(sip)) + " a month</b></div></div>" +
+              '<p class="fine-print">' + (req["80"] == null ? "This goal is out of reach at any realistic SIP." : reqOk ? "Your SIP clears the 80% bar. Starting later or skipping the yearly step-up would erode that margin." : "At your current SIP the goal is a stretch. A yearly step-up or a longer horizon moves the odds fastest.") + "</p></section>"
+            : '<section class="glass cell c-4"><div class="panel-header"><span>The SIP you need</span></div><p class="fine-print">Enter a goal in the plan builder to see the monthly SIP needed for 50%, 80% and 90% odds.</p></section>';
+
+        var histHtml = "";
+        if (hist) {
+            var n = hist.labels.length, ht = [], hs = Math.max(1, Math.round(n / 5));
+            for (var k = 0; k < n; k += hs) ht.push({ x: k, label: hist.labels[k].slice(0, 4) });
+            var idx = hist.labels.map(function (_, i) { return i; });
+            var hchart = svgChart({
+                label: "SIP versus lump sum on real history", h: 320, ymin: 0, xmin: 0, xmax: n - 1, l: 74, r: 24,
+                yFmt: function (v) { return C(v); }, xTicks: ht,
+                series: [
+                    { x: idx, y: hist.invested, c: UNH, w: 1.6, dash: "5 5" },
+                    { x: idx, y: hist.lump_value, c: WHITE, w: 2 },
+                    { x: idx, y: hist.sip_value, c: LIME, w: 2.6 }
+                ]
+            });
+            var wr = hist.sip_win_rate_pct;
+            var lesson = wr == null ? "" : wr < 50
+                ? "In a rising market a lump sum usually wins, because the money works for longer. A SIP's strength is discipline and a smoother entry, not a higher return."
+                : "Over rolling windows the SIP kept pace or won, because it avoided putting everything in just before a fall.";
+            histHtml =
+                '<section class="glass cell c-7"><div class="panel-header"><span>SIP vs. lump sum on ' + esc(d.ticker) + '</span><div class="legend-group">' + lineKey(LIME, "SIP") + lineKey(WHITE, "LUMP SUM") + lineKey(UNH, "MONEY IN", true) + "</div></div>" +
+                '<div class="viz-box">' + hchart + "</div>" +
+                '<p class="fine-print">Both put in the same total, ' + C(hist.total_invested) + ", over " + Math.round(hist.n_months / 12) + " years. SIP of " + amt(cur, Math.round(hist.monthly_amount)) + " a month versus all of it on day one.</p></section>" +
+                '<section class="glass cell c-5"><div class="panel-header"><span>How they compared</span></div><div class="stat-list">' +
+                    "<div><span>SIP ended at</span><b>" + C(hist.sip_final) + "</b></div>" +
+                    "<div><span>Lump sum ended at</span><b>" + C(hist.lump_final) + "</b></div>" +
+                    "<div><span>SIP annualized return</span><b>" + (hist.sip_irr_pct == null ? "n/a" : pc(hist.sip_irr_pct)) + "</b></div>" +
+                    "<div><span>Lump sum annualized return</span><b>" + pc(hist.lump_cagr_pct) + "</b></div>" +
+                    "<div><span>SIP beat lump sum in</span><b>" + (wr == null ? "n/a" : pc(wr, 0) + " of " + Math.round(hist.rolling_window_months / 12) + "-year windows") + "</b></div>" +
+                    "<div><span>The index itself, per year</span><b>" + pc(d.asset_cagr_pct) + "</b></div>" +
+                "</div>" + (lesson ? '<p class="fine-print">' + lesson + "</p>" : "") + "</section>";
+        } else {
+            histHtml = '<section class="glass cell c-12"><p class="fine-print">Not enough monthly history (under 2 years) to compare a SIP with a lump sum. Choose a longer history window.</p></section>';
+        }
+
+        var dd = (d.drawdowns || []).map(function (e) {
+            return "<tr><td>" + esc(e.peak_date) + "</td><td>" + esc(e.trough_date) + "</td><td>" + '<span class="neg-text">' + pc(e.depth_pct) + "</span></td><td>" + e.days_to_trough.toLocaleString() + " days</td><td>" +
+                (e.recovered ? e.days_to_recover.toLocaleString() + " days" : '<span class="tag">STILL RECOVERING</span>') + "</td></tr>";
+        }).join("");
+        var ddHtml = dd
+            ? '<section class="glass cell c-12"><div class="panel-header"><span>Deepest drawdowns and how long they took to heal</span><span class="mono-dim">' + esc(d.ticker) + " &middot; " + d.history_years + " years of data</span></div>" +
+              '<div class="table-scroll" data-lenis-prevent><table class="trade-table"><thead><tr><th>PEAK</th><th>LOWEST POINT</th><th>FALL</th><th>PEAK TO LOW</th><th>PEAK TO NEW HIGH</th></tr></thead><tbody>' + dd + "</tbody></table></div>" +
+              '<p class="fine-print">A SIP keeps buying through these. The time to recover is what a plan has to survive, not just the fall itself.</p></section>'
+            : "";
+
+        return '' +
+            '<div class="section-head"><h2>Long-term plan: ' + amt(cur, Math.round(sip)) + " a month for " + d.years + " years" + (d.step_up_pct ? ", rising " + pc(d.step_up_pct, 0) + " a year" : "") + '</h2><div class="header-actions">' + chip + "</div></div>" +
+            '<div class="bento">' + kpi +
+                '<section class="glass cell c-8"><div class="panel-header"><span>Range of outcomes</span><div class="legend-group">' + lineKey(LIME, "MEDIAN") + lineKey(UNH, "MONEY IN", true) + "</div></div>" +
+                '<div class="viz-box">' + fan + "</div>" +
+                '<p class="fine-print">The bright band holds the middle half of outcomes; the pale band, 90%. Assumes ' + pc(d.expected_return_pct, 0) + " a year with " + pc(d.vol_pct, 0) + " volatility (" + (d.vol_source === "history" ? "measured from " + esc(d.ticker) + " history" : "your choice") + ").</p></section>" +
+                need + histHtml + ddHtml +
+            "</div>";
+    }
+
+    function initPlan() {
+        labForm({
+            form: "planForm", button: "planSubmitBtn", out: "planResults", url: "/api/longterm",
+            busy: "Simulating thousands of futures…", render: renderPlan,
+            payload: function () {
+                return {
+                    ticker: document.getElementById("planTicker").value, period: document.getElementById("planPeriod").value,
+                    monthly_sip: cleanNum("planSip"), corpus: cleanNum("planCorpus"), years: document.getElementById("planYears").value,
+                    step_up_pct: document.getElementById("planStep").value, goal: cleanNum("planGoal"),
+                    inflation_pct: document.getElementById("planInfl").value, expected_return_pct: document.getElementById("planRet").value,
+                    vol_pct: document.getElementById("planVol").value
+                };
+            }
+        });
+    }
+
+    /* =====================================================================
        MOTION LAYER
        ===================================================================== */
     var MONO = "500 10px 'Geist Mono', ui-monospace, monospace";
@@ -2412,6 +2808,9 @@
         initHeroWave();
         initForm();
         initPortfolio();
+        initLabPresets();
+        initHedge();
+        initPlan();
         initOutputDelegation();
         $$(".hero h1").forEach(splitChars);
         initHeroReveal();

@@ -835,3 +835,35 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
     .sheet { margin-top: 0; }
     .dock { transition: none; }
 }
+
+/* ---------------------------------------------------------------- LABS (hedging + plan) */
+.lab-out { margin-top: 28px; }
+.lab-out.boot-in .glass, .lab-out.boot-in .section-head { animation: bootIn 0.95s var(--ease) calc(var(--bi, 0) * 60ms) backwards; }
+.viz-box { width: 100%; }
+.viz-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.viz-svg text { font: 400 10.5px var(--font-mono); fill: var(--muted); letter-spacing: 0.02em; }
+.viz-svg .grid line { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; }
+.viz-svg .axis-zero { stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; }
+.viz-svg .ref { stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.7; }
+.viz-svg .ln { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.viz-svg .band { opacity: var(--op, 0.2); }
+.viz-svg .ln.draw { stroke-dasharray: 1; stroke-dashoffset: 0; animation: lnDraw 1.6s var(--ease) backwards; }
+.viz-svg .ln.fade { animation: lnFade 1.2s ease 0.3s backwards; }
+@keyframes lnDraw { from { stroke-dashoffset: 1; } }
+@keyframes lnFade { from { opacity: 0; } }
+.fine-print { margin: 14px 0 0; font-size: 0.78rem; line-height: 1.55; color: var(--muted); }
+.stat-list { display: grid; gap: 0; }
+.stat-list > div { display: flex; justify-content: space-between; gap: 18px; padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); font-size: 0.84rem; }
+.stat-list > div:last-child { border-bottom: 0; }
+.stat-list span { color: var(--muted); }
+.stat-list b { font: 500 0.82rem var(--font-mono); text-align: right; }
+.tag { display: inline-block; margin-left: 8px; padding: 2px 7px; border: 1px solid var(--hair-2); border-radius: 999px; font: 500 0.56rem var(--font-mono); letter-spacing: 0.1em; color: var(--muted); vertical-align: middle; }
+.tag.lime { border-color: var(--lime); color: var(--lime); }
+.trade-table tr.sel td { background: rgba(198, 255, 58, 0.06); }
+@media (max-width: 860px) {
+    .dock { gap: 0; padding: 5px; max-width: calc(100vw - 16px); }
+    .dock-btn { min-width: 0; padding: 8px 4px 7px; flex: 1 1 0; font-size: 0.5rem; letter-spacing: 0; gap: 3px; }
+    .dock-btn span { white-space: nowrap; }
+    .dock-btn svg { width: 17px; height: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { .viz-svg .ln.draw, .viz-svg .ln.fade { animation: none; } }

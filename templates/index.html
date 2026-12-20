@@ -95,10 +95,12 @@
 
             <nav class="nav-pills" id="topNav" role="tablist" aria-label="Sections">
                 <span class="nav-glider" aria-hidden="true"></span>
-                <button type="button" class="nav-pill active" data-tab="terminal" role="tab" aria-selected="true" aria-keyshortcuts="1"><span class="n">01</span>Quant Terminal</button>
-                <button type="button" class="nav-pill" data-tab="portfolio" role="tab" aria-selected="false" aria-keyshortcuts="2"><span class="n">02</span>Portfolio Lab</button>
-                <button type="button" class="nav-pill" data-tab="math" role="tab" aria-selected="false" aria-keyshortcuts="3"><span class="n">03</span>Quant Math</button>
-                <button type="button" class="nav-pill" data-tab="faq" role="tab" aria-selected="false" aria-keyshortcuts="4"><span class="n">04</span>FAQs</button>
+                <button type="button" class="nav-pill active" data-tab="terminal" role="tab" aria-selected="true" aria-keyshortcuts="1"><span class="n">01</span>Terminal</button>
+                <button type="button" class="nav-pill" data-tab="portfolio" role="tab" aria-selected="false" aria-keyshortcuts="2"><span class="n">02</span>Portfolio</button>
+                <button type="button" class="nav-pill" data-tab="hedge" role="tab" aria-selected="false" aria-keyshortcuts="3"><span class="n">03</span>Hedging</button>
+                <button type="button" class="nav-pill" data-tab="plan" role="tab" aria-selected="false" aria-keyshortcuts="4"><span class="n">04</span>Long-term</button>
+                <button type="button" class="nav-pill" data-tab="math" role="tab" aria-selected="false" aria-keyshortcuts="5"><span class="n">05</span>Math</button>
+                <button type="button" class="nav-pill" data-tab="faq" role="tab" aria-selected="false" aria-keyshortcuts="6"><span class="n">06</span>FAQ</button>
             </nav>
 
             <div class="top-meta">
@@ -582,7 +584,7 @@
             <button type="button" class="next-card" data-tab="portfolio" data-reveal>
                 <span class="nx-k">Next &middot; 02</span>
                 <span class="nx-t">Portfolio <em>lab.</em></span>
-                <span class="nx-d">Correlation, diversification and portfolio-level VaR for a basket of up to ten tickers.</span>
+                <span class="nx-d">Correlation, diversification and portfolio-level VaR for a basket of up to six tickers.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
             </button>
         </div><!-- End #view-terminal -->
@@ -650,13 +652,246 @@
 
             <div id="portfolioResults"></div>
 
-            <button type="button" class="next-card" data-tab="math" data-reveal>
+            <button type="button" class="next-card" data-tab="hedge" data-reveal>
                 <span class="nx-k">Next &middot; 03</span>
+                <span class="nx-t">Hedging <em>lab.</em></span>
+                <span class="nx-d">Price a protective put, a collar and a market hedge on a position you hold.</span>
+                <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            </button>
+        </div>
+
+        <!-- ===================== TAB 3: HEDGING LAB ===================== -->
+        <div id="view-hedge" class="tab-view">
+            <section class="hero hero-plain">
+                <canvas class="hero-fx" data-fx="fan" aria-hidden="true"></canvas>
+                <div class="hero-grid single">
+                    <div class="hero-copy">
+                        <div class="kicker">[03] Downside protection, priced</div>
+                        <h1>Hedging <em class="accent">lab.</em></h1>
+                        <p>Protect a position you already hold. Put a protective put, a collar and a market hedge through the same simulated future, then see what each one costs and how much tail risk it really removes.</p>
+                    </div>
+                </div>
+            </section>
+
+            <div class="bento deck">
+                <section class="glass cell c-8" data-reveal>
+                    <div class="panel-header">
+                        <span>Hedge ticket</span>
+                        <span class="mono-dim">Black-Scholes &middot; correlated GBM</span>
+                    </div>
+                    <form id="hedgeForm">
+                        <div class="form-grid">
+                            <div class="field span-2">
+                                <label for="hedgTicker">Position to protect (ticker)</label>
+                                <input type="text" id="hedgTicker" value="RELIANCE.NS" autocomplete="off" spellcheck="false" required />
+                                <div class="preset-row">
+                                    <button type="button" class="lab-preset" data-target="hedgTicker" data-value="RELIANCE.NS">Reliance</button>
+                                    <button type="button" class="lab-preset" data-target="hedgTicker" data-value="NVDA">Nvidia</button>
+                                    <button type="button" class="lab-preset" data-target="hedgTicker" data-value="^NSEI">Nifty 50</button>
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label for="hedgCapital">Position value</label>
+                                <input type="text" inputmode="decimal" id="hedgCapital" value="500000" autocomplete="off" required />
+                            </div>
+                            <div class="field">
+                                <label for="hedgDays">Protect for</label>
+                                <select id="hedgDays">
+                                    <option value="21">21 DAYS // ~1 MONTH</option>
+                                    <option value="63" selected>63 DAYS // ~1 QUARTER</option>
+                                    <option value="126">126 DAYS // ~6 MONTHS</option>
+                                    <option value="252">252 DAYS // 1 YEAR</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="hedgStrike">Put floor (strike)</label>
+                                <select id="hedgStrike">
+                                    <option value="100">100% // AT THE MONEY</option>
+                                    <option value="95" selected>95% // LOSE UP TO 5%</option>
+                                    <option value="90">90% // LOSE UP TO 10%</option>
+                                    <option value="85">85% // LOSE UP TO 15%</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="hedgCap">Collar cap (call strike)</label>
+                                <select id="hedgCap">
+                                    <option value="105">105% // GIVE UP GAINS ABOVE 5%</option>
+                                    <option value="110" selected>110% // ABOVE 10%</option>
+                                    <option value="115">115% // ABOVE 15%</option>
+                                    <option value="120">120% // ABOVE 20%</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="hedgRatio">Market hedge size</label>
+                                <select id="hedgRatio">
+                                    <option value="50">50% OF BETA</option>
+                                    <option value="75">75% OF BETA</option>
+                                    <option value="100" selected>100% OF BETA</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="hedgIv">Option pricing vs. realized vol</label>
+                                <select id="hedgIv">
+                                    <option value="0">+0% // FAIR VALUE</option>
+                                    <option value="10" selected>+10% // TYPICAL</option>
+                                    <option value="25">+25% // NERVOUS MARKET</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button type="submit" class="launch-btn" id="hedgeSubmitBtn">
+                            <span>Price the hedges</span>
+                            <span>↗</span>
+                        </button>
+                    </form>
+                </section>
+
+                <aside class="glass cell c-4 ticket" data-reveal>
+                    <div class="panel-header"><span>What you get</span></div>
+                    <ul class="plain-list">
+                        <li><b>The real price of protection.</b> Premium paid, the floor it buys and the break-even.</li>
+                        <li><b>Three hedges, one future.</b> Put, collar and a market hedge on identical simulated paths.</li>
+                        <li><b>Tail risk before and after.</b> 95% VaR and CVaR, and how much each hedge gives up to get there.</li>
+                    </ul>
+                    <p class="ticket-note">Options are priced with Black-Scholes from the stock's own volatility. Real quotes include skew and bid-ask spreads, so treat prices as a guide.</p>
+                </aside>
+            </div>
+
+            <div id="hedgeResults" class="lab-out"></div>
+
+            <button type="button" class="next-card" data-tab="plan" data-reveal>
+                <span class="nx-k">Next &middot; 04</span>
+                <span class="nx-t">Long-term <em>plan.</em></span>
+                <span class="nx-d">SIP vs. lump sum on real history, goal odds, and how long crashes take to recover.</span>
+                <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            </button>
+        </div>
+
+        <!-- ===================== TAB 4: LONG-TERM PLAN ===================== -->
+        <div id="view-plan" class="tab-view">
+            <section class="hero hero-plain">
+                <canvas class="hero-fx" data-fx="fan" aria-hidden="true"></canvas>
+                <div class="hero-grid single">
+                    <div class="hero-copy">
+                        <div class="kicker">[04] Long-horizon investing &amp; goal odds</div>
+                        <h1>Long-term <em class="accent">plan.</em></h1>
+                        <p>Turn a monthly SIP into a number you can plan around. See your odds of reaching a goal, what a SIP would have done on real history, and how long the market took to recover from each crash.</p>
+                    </div>
+                </div>
+            </section>
+
+            <div class="bento deck">
+                <section class="glass cell c-8" data-reveal>
+                    <div class="panel-header">
+                        <span>Plan builder</span>
+                        <span class="mono-dim">Monte Carlo &middot; monthly steps</span>
+                    </div>
+                    <form id="planForm">
+                        <div class="form-grid">
+                            <div class="field span-2">
+                                <label for="planTicker">Index or fund to invest in</label>
+                                <input type="text" id="planTicker" value="^NSEI" autocomplete="off" spellcheck="false" required />
+                                <div class="preset-row">
+                                    <button type="button" class="lab-preset" data-target="planTicker" data-value="^NSEI">Nifty 50</button>
+                                    <button type="button" class="lab-preset" data-target="planTicker" data-value="^GSPC">S&amp;P 500</button>
+                                    <button type="button" class="lab-preset" data-target="planTicker" data-value="NIFTYBEES.NS">Nifty BeES</button>
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label for="planSip">Monthly SIP</label>
+                                <input type="text" inputmode="decimal" id="planSip" value="25000" autocomplete="off" required />
+                            </div>
+                            <div class="field">
+                                <label for="planCorpus">Already invested</label>
+                                <input type="text" inputmode="decimal" id="planCorpus" value="100000" autocomplete="off" />
+                            </div>
+                            <div class="field">
+                                <label for="planYears">Invest for</label>
+                                <select id="planYears">
+                                    <option value="5">5 YEARS</option>
+                                    <option value="10">10 YEARS</option>
+                                    <option value="15" selected>15 YEARS</option>
+                                    <option value="20">20 YEARS</option>
+                                    <option value="25">25 YEARS</option>
+                                    <option value="30">30 YEARS</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="planStep">Raise SIP every year by</label>
+                                <select id="planStep">
+                                    <option value="0">0% // FLAT</option>
+                                    <option value="5">5%</option>
+                                    <option value="10" selected>10%</option>
+                                    <option value="15">15%</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="planGoal">Goal, in today's money</label>
+                                <input type="text" inputmode="decimal" id="planGoal" value="5000000" autocomplete="off" />
+                            </div>
+                            <div class="field">
+                                <label for="planInfl">Inflation</label>
+                                <select id="planInfl">
+                                    <option value="4">4% A YEAR</option>
+                                    <option value="6" selected>6% A YEAR</option>
+                                    <option value="8">8% A YEAR</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="planRet">Expected return</label>
+                                <select id="planRet">
+                                    <option value="7">7% // CAUTIOUS</option>
+                                    <option value="9">9%</option>
+                                    <option value="11" selected>11% // LONG-RUN EQUITY</option>
+                                    <option value="13">13% // OPTIMISTIC</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="planVol">Volatility</label>
+                                <select id="planVol">
+                                    <option value="" selected>FROM HISTORY</option>
+                                    <option value="12">12% // CALM</option>
+                                    <option value="18">18%</option>
+                                    <option value="25">25% // ROUGH</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="planPeriod">History to learn from</label>
+                                <select id="planPeriod">
+                                    <option value="5y">5 YEARS</option>
+                                    <option value="10y" selected>10 YEARS</option>
+                                    <option value="max">AS FAR BACK AS POSSIBLE</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button type="submit" class="launch-btn" id="planSubmitBtn">
+                            <span>Build my plan</span>
+                            <span>↗</span>
+                        </button>
+                    </form>
+                </section>
+
+                <aside class="glass cell c-4 ticket" data-reveal>
+                    <div class="panel-header"><span>What you get</span></div>
+                    <ul class="plain-list">
+                        <li><b>Your odds.</b> The chance your SIP reaches the goal after inflation, not just a single average number.</li>
+                        <li><b>The SIP you need.</b> The monthly amount for 50%, 80% and 90% confidence.</li>
+                        <li><b>SIP vs. lump sum.</b> Both tested on real index history, including how often the SIP won.</li>
+                        <li><b>Crash recovery.</b> The deepest drawdowns and how long each took to heal.</li>
+                    </ul>
+                    <p class="ticket-note">Returns for the forecast are your assumption, not a promise. History only supplies volatility and the SIP comparison.</p>
+                </aside>
+            </div>
+
+            <div id="planResults" class="lab-out"></div>
+
+            <button type="button" class="next-card" data-tab="math" data-reveal>
+                <span class="nx-k">Next &middot; 05</span>
                 <span class="nx-t">Quant <em>math.</em></span>
                 <span class="nx-d">The equations behind the audit, the cone and the sizing, with live charts.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
             </button>
         </div>
+
 
         <!-- ===================== TAB 3: QUANT MATH ===================== -->
         <div id="view-math" class="tab-view">
@@ -664,7 +899,7 @@
                 <canvas class="hero-fx" data-fx="fan" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[03] Institutional risk &amp; ML architecture</div>
+                        <div class="kicker">[05] Institutional risk &amp; ML architecture</div>
                         <h1>Quant <em class="accent">math.</em></h1>
                         <p>Every model and risk equation running inside <code>api/strategies.py</code>, built with zero look-ahead bias. Each figure below is live: drag the sliders and the math redraws in your browser.</p>
                     </div>
@@ -721,7 +956,7 @@
                 </article>
             </div>
             <button type="button" class="next-card" data-tab="faq" data-reveal>
-                <span class="nx-k">Next &middot; 04</span>
+                <span class="nx-k">Next &middot; 06</span>
                 <span class="nx-t">Straight <em>answers.</em></span>
                 <span class="nx-d">Why a good return can still fail the audit, and why we size with Half-Kelly.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -734,7 +969,7 @@
                 <canvas class="hero-fx" data-fx="corr" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[04] Frequently asked questions</div>
+                        <div class="kicker">[06] Frequently asked questions</div>
                         <h1>Straight <em class="accent">answers.</em></h1>
                         <p>Key concepts behind backtesting realism, statistical significance, and position sizing.</p>
                     </div>
@@ -773,8 +1008,10 @@
 
     <nav class="dock" id="dock" aria-label="Sections">
         <span class="dock-glider" aria-hidden="true"></span>
-        <button type="button" class="dock-btn active" data-tab="terminal"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 8-9"/></svg><span>Terminal</span></button>
-        <button type="button" class="dock-btn" data-tab="portfolio"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg><span>Portfolio</span></button>
+        <button type="button" class="dock-btn active" data-tab="terminal"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 8-9"/></svg><span>Quant</span></button>
+        <button type="button" class="dock-btn" data-tab="portfolio"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg><span>Folio</span></button>
+        <button type="button" class="dock-btn" data-tab="hedge"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/></svg><span>Hedge</span></button>
+        <button type="button" class="dock-btn" data-tab="plan"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l4-5 3 3 5-7"/></svg><span>Plan</span></button>
         <button type="button" class="dock-btn" data-tab="math"><svg viewBox="0 0 24 24"><path d="M18 5H6l6 7-6 7h12"/></svg><span>Math</span></button>
         <button type="button" class="dock-btn" data-tab="faq"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 114.9.6c0 1.6-2.5 2.1-2.5 3.6M12 17h.01"/></svg><span>FAQ</span></button>
     </nav>

@@ -15,7 +15,13 @@ ROOT_DIR = os.path.dirname(CURRENT_DIR)
 if CURRENT_DIR not in sys.path:
     sys.path.insert(0, CURRENT_DIR)
 
-from strategies import run_portfolio_lab, run_quant_forecast
+from strategies import (
+    prepare_close,
+    run_hedge_lab,
+    run_longterm_lab,
+    run_portfolio_lab,
+    run_quant_forecast,
+)
 
 app = Flask(
     __name__,
@@ -24,6 +30,25 @@ app = Flask(
 )
 
 INDIAN_INDICES = {"^NSEI", "^BSESN", "^NSEBANK", "^CNXIT", "^NSMIDCP"}
+
+
+def _is_inr(ticker: str) -> bool:
+    return ticker.endswith((".NS", ".BO")) or ticker in INDIAN_INDICES
+
+
+def _num(value, default):
+    """Parse a number that may arrive as '1,00,000' or '' from the browser."""
+    if value is None or str(value).strip() == "":
+        return default
+    return float(str(value).replace(",", "").replace("\u20b9", "").replace("$", "").strip())
+
+
+def _download_close(ticker: str, period: str):
+    df = yf.download(ticker, period=period, auto_adjust=True, progress=False)
+    if df is None or df.empty:
+        return None
+    return prepare_close(df)
+
 
 @app.route("/", methods=["GET", "POST"])
 def home():
@@ -75,7 +100,7 @@ def home():
                     strategy=form_data["strategy"],
                 )
 
-                is_inr = form_data["ticker"].endswith((".NS", ".BO")) or form_data["ticker"] in INDIAN_INDICES
+                is_inr = _is_inr(form_data["ticker"])
                 currency = "₹" if is_inr else "$"
 
                 buy_hold_value = form_data["capital"] * (1.0 + raw["buy_hold_return"] / 100.0)
@@ -180,6 +205,83 @@ def api_portfolio():
     except Exception as exc:
         traceback.print_exc()
         return jsonify({"error": f"Portfolio engine error: {str(exc)}"}), 500
+
+@app.route("/api/hedge", methods=["POST"])
+def api_hedge():
+    """Protective put vs. collar vs. beta hedge for a single position."""
+    try:
+        p = request.get_json(silent=True) or {}
+        ticker = str(p.get("ticker", "RELIANCE.NS")).strip().upper()
+        if not ticker:
+            return jsonify({"error": "Enter a ticker to hedge."}), 400
+        inr = _is_inr(ticker)
+        bench = str(p.get("benchmark", "")).strip().upper() or ("^NSEI" if inr else "^GSPC")
+
+        close = _download_close(ticker, str(p.get("period", "2y")))
+        if close is None:
+            return jsonify({"error": f"Could not download prices for '{ticker}'. Try RELIANCE.NS, NVDA or ^NSEI."}), 404
+
+        bench_close = None
+        if bench == ticker:
+            bench_close = close
+        else:
+            try:
+                bench_close = _download_close(bench, str(p.get("period", "2y")))
+            except Exception:
+                bench_close = None  # the beta hedge is simply skipped
+
+        res = run_hedge_lab(
+            close,
+            bench_close,
+            capital=_num(p.get("capital"), 500000.0),
+            horizon_days=int(_num(p.get("horizon_days"), 63)),
+            put_strike_pct=_num(p.get("put_strike_pct"), 95.0),
+            call_cap_pct=_num(p.get("call_cap_pct"), 110.0),
+            hedge_ratio_pct=_num(p.get("hedge_ratio_pct"), 100.0),
+            iv_premium_pct=_num(p.get("iv_premium_pct"), 10.0),
+            rate_pct=_num(p.get("rate_pct"), 6.5 if inr else 4.3),
+        )
+        res.update({"ticker": ticker, "benchmark": bench, "currency": "\u20b9" if inr else "$"})
+        return jsonify(res)
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+    except Exception as exc:
+        traceback.print_exc()
+        return jsonify({"error": f"Hedging engine error: {str(exc)}"}), 500
+
+
+@app.route("/api/longterm", methods=["POST"])
+def api_longterm():
+    """SIP vs. lump-sum history, drawdown recovery and a goal-probability Monte Carlo."""
+    try:
+        p = request.get_json(silent=True) or {}
+        ticker = str(p.get("ticker", "^NSEI")).strip().upper()
+        if not ticker:
+            return jsonify({"error": "Enter a ticker or index to plan with."}), 400
+        close = _download_close(ticker, str(p.get("period", "10y")))
+        if close is None:
+            return jsonify({"error": f"Could not download prices for '{ticker}'. Try ^NSEI, ^GSPC or NIFTYBEES.NS."}), 404
+
+        vol_raw = p.get("vol_pct")
+        res = run_longterm_lab(
+            close,
+            monthly_sip=_num(p.get("monthly_sip"), 25000.0),
+            corpus=_num(p.get("corpus"), 0.0),
+            years=int(_num(p.get("years"), 15)),
+            step_up_pct=_num(p.get("step_up_pct"), 0.0),
+            goal=_num(p.get("goal"), 0.0),
+            inflation_pct=_num(p.get("inflation_pct"), 6.0),
+            expected_return_pct=_num(p.get("expected_return_pct"), 11.0),
+            vol_pct=None if vol_raw is None or str(vol_raw).strip() == "" else _num(vol_raw, None),
+        )
+        res.update({"ticker": ticker, "currency": "\u20b9" if _is_inr(ticker) else "$"})
+        return jsonify(res)
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+    except Exception as exc:
+        traceback.print_exc()
+        return jsonify({"error": f"Long-term engine error: {str(exc)}"}), 500
+
 
 @app.errorhandler(Exception)
 def handle_unhandled_error(err):

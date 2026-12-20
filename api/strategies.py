@@ -9,6 +9,15 @@ run_quant_forecast(df, capital, ...) -> dict
     1. Out-of-sample ML backtest (chronological 70/30 split).
     2. Stochastic Monte Carlo (GBM) forecast, drift lightly tilted by the ML signal.
 
+run_portfolio_lab(close_df, capital, ...) -> dict
+    Multi-asset correlation, diversification and joint tail risk.
+
+run_hedge_lab(close, bench_close, capital, ...) -> dict
+    Protective put vs. collar vs. beta hedge on one position.
+
+run_longterm_lab(close, monthly_sip, corpus, years, ...) -> dict
+    SIP vs. lump sum history, drawdown recovery and a goal-probability Monte Carlo.
+
 run_ml_backtest is kept as a backward-compatible alias.
 
 Conventions
@@ -19,6 +28,8 @@ Conventions
 """
 
 from __future__ import annotations
+
+import math
 
 import numpy as np
 import pandas as pd
@@ -857,6 +868,528 @@ def run_portfolio_lab(
         "var_95_amount": round(float(capital * var_95_pct / 100.0), 2),
         "cvar_95_amount": round(float(capital * cvar_95_pct / 100.0), 2),
         "prob_profit": round(float(np.mean(port_terminal > 0.0) * 100.0), 2),
+    }
+
+# --------------------------------------------------------------------------- #
+# NEW: Hedging Lab + Long-term Plan engines
+# --------------------------------------------------------------------------- #
+HEDGE_STRIKE_MENU = (85.0, 90.0, 95.0, 100.0)
+HEDGE_MU_CAP = 0.25          # clip the real-world log drift used to judge hedges to +/-25% a year
+HEDGE_MAX_SIMS = 200_000
+PLAN_MAX_YEARS = 40
+PLAN_MAX_SIMS = 20_000
+
+
+def prepare_close(df: pd.DataFrame) -> pd.Series:
+    """Clean a yfinance frame (MultiIndex, NaNs, dupes) and return the Close series."""
+    return _prepare_ohlcv(df)["Close"]
+
+
+def _norm_cdf(x: float) -> float:
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def _bs_price(spot: float, strike: float, t: float, rate: float, sigma: float, kind: str) -> float:
+    """Black-Scholes price of a European option on a non-dividend-paying asset."""
+    sigma, t = max(float(sigma), 1e-4), max(float(t), 1e-6)
+    d1 = (math.log(spot / strike) + (rate + 0.5 * sigma**2) * t) / (sigma * math.sqrt(t))
+    d2 = d1 - sigma * math.sqrt(t)
+    if kind == "put":
+        return strike * math.exp(-rate * t) * _norm_cdf(-d2) - spot * _norm_cdf(-d1)
+    return spot * _norm_cdf(d1) - strike * math.exp(-rate * t) * _norm_cdf(d2)
+
+
+def _tail(ret: np.ndarray) -> tuple[float, float]:
+    """(95% VaR, 95% CVaR) as positive percent losses of a return array given as fractions."""
+    q05 = float(np.percentile(ret, 5))
+    tail = ret[ret <= q05]
+    return max(0.0, -q05) * 100.0, max(0.0, -float(tail.mean())) * 100.0
+
+
+def run_hedge_lab(
+    close: pd.Series,
+    bench_close: pd.Series | None,
+    capital: float,
+    horizon_days: int = 63,
+    put_strike_pct: float = 95.0,
+    call_cap_pct: float = 110.0,
+    hedge_ratio_pct: float = 100.0,
+    iv_premium_pct: float = 10.0,
+    rate_pct: float = 6.5,
+    n_sims: int = 40_000,
+    random_state: int = 42,
+) -> dict:
+    """
+    Compare ways to protect ONE position over `horizon_days`:
+
+        unhedged     the position on its own
+        put          protective put, strike = put_strike_pct % of spot
+        collar       the same put, financed by selling a call at call_cap_pct % of spot
+        beta         short benchmark futures worth hedge_ratio % x beta x position (needs `bench_close`)
+
+    Options are priced with Black-Scholes using EWMA volatility x (1 + iv_premium_pct). Outcomes are
+    judged on real-world terminal prices (GBM with a capped historical drift), so the premium paid is
+    compared with what the option is actually expected to pay back. The stock and the benchmark are
+    simulated jointly through their historical correlation.
+
+    Percent fields are percent of the position's current value. All values are native Python types.
+    """
+    try:
+        capital = float(capital)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Position value must be a positive number.") from exc
+    if not np.isfinite(capital) or capital <= 0:
+        raise ValueError("Position value must be a positive number.")
+    horizon_days = int(horizon_days)
+    if not 5 <= horizon_days <= 504:
+        raise ValueError("Hedge horizon must be between 5 and 504 trading days.")
+    put_strike_pct, call_cap_pct = float(put_strike_pct), float(call_cap_pct)
+    if not 50.0 <= put_strike_pct <= 100.0:
+        raise ValueError("Put strike must be between 50% and 100% of the current price.")
+    if not 100.0 < call_cap_pct <= 200.0:
+        raise ValueError("Collar cap must be above the current price (101% to 200%).")
+    hedge_ratio_pct = float(np.clip(float(hedge_ratio_pct), 0.0, 150.0))
+    iv_premium_pct = float(np.clip(float(iv_premium_pct), -50.0, 150.0))
+    rate_pct = float(np.clip(float(rate_pct), 0.0, 30.0))
+    n_sims = int(np.clip(int(n_sims), 1_000, HEDGE_MAX_SIMS))
+
+    close = close.dropna()
+    close = close[close > 0.0]
+    if len(close) < 60:
+        raise ValueError("Need at least 60 trading days of price history; try a longer period.")
+
+    s0 = float(close.iloc[-1])
+    log_ret = np.diff(np.log(close.to_numpy(dtype=float)))
+    log_ret = log_ret[np.isfinite(log_ret)]
+    sigma = max(_ewma_annual_vol(log_ret), 0.02)
+    mu_log = float(np.clip(np.mean(log_ret) * TRADING_DAYS, -HEDGE_MU_CAP, HEDGE_MU_CAP))
+    t = horizon_days / TRADING_DAYS
+    r = rate_pct / 100.0
+    sigma_opt = sigma * (1.0 + iv_premium_pct / 100.0)
+    carry = math.exp(r * t)
+
+    # ---- benchmark beta (optional) ----
+    beta = corr = None
+    sigma_b = mu_b = 0.0
+    if bench_close is not None:
+        joined = pd.concat([close, bench_close.dropna()], axis=1, join="inner").dropna()
+        joined = joined[(joined > 0.0).all(axis=1)]
+        if len(joined) >= 60:
+            lr = np.diff(np.log(joined.to_numpy(dtype=float)), axis=0)
+            var_b = float(np.var(lr[:, 1], ddof=1))
+            if var_b > 1e-12 and float(np.std(lr[:, 0])) > 1e-12:
+                beta = float(np.cov(lr[:, 0], lr[:, 1], ddof=1)[0, 1] / var_b)
+                corr = float(np.corrcoef(lr[:, 0], lr[:, 1])[0, 1])
+                sigma_b = max(_ewma_annual_vol(lr[:, 1]), 0.02)
+                mu_b = float(np.clip(np.mean(lr[:, 1]) * TRADING_DAYS, -HEDGE_MU_CAP, HEDGE_MU_CAP))
+    bench_ok = beta is not None
+
+    # ---- joint terminal simulation ----
+    rng = np.random.default_rng(random_state)
+    half = (n_sims + 1) // 2
+    z_m = rng.standard_normal(half)
+    z_i = rng.standard_normal(half)
+    z_m, z_i = np.concatenate([z_m, -z_m])[:n_sims], np.concatenate([z_i, -z_i])[:n_sims]
+    rho = float(np.clip(corr, -0.999, 0.999)) if bench_ok else 0.0
+    z_s = rho * z_m + math.sqrt(1.0 - rho**2) * z_i if bench_ok else z_m
+    s_t = s0 * np.exp(np.clip(mu_log * t + sigma * math.sqrt(t) * z_s, -20.0, 20.0))
+    unh = s_t / s0 - 1.0
+
+    k_put, k_call = s0 * put_strike_pct / 100.0, s0 * call_cap_pct / 100.0
+    put_px = _bs_price(s0, k_put, t, r, sigma_opt, "put")
+    call_px = _bs_price(s0, k_call, t, r, sigma_opt, "call")
+
+    put_ret = (np.maximum(s_t, k_put) - s0 - put_px * carry) / s0
+    collar_cost = (put_px - call_px) * carry
+    collar_ret = (np.minimum(np.maximum(s_t, k_put), k_call) - s0 - collar_cost) / s0
+
+    outcomes = {"unhedged": unh, "put": put_ret, "collar": collar_ret}
+    labels = {
+        "unhedged": "Unhedged",
+        "put": f"Protective put ({put_strike_pct:g}%)",
+        "collar": f"Collar ({put_strike_pct:g}% / {call_cap_pct:g}%)",
+        "beta": f"Beta hedge ({hedge_ratio_pct:g}% of beta)",
+    }
+    cost_pct = {"unhedged": 0.0, "put": put_px * carry / s0 * 100.0, "collar": collar_cost / s0 * 100.0, "beta": 0.0}
+    if bench_ok:
+        bench_ret = np.exp(np.clip(mu_b * t + sigma_b * math.sqrt(t) * z_m, -20.0, 20.0)) - 1.0
+        outcomes["beta"] = unh - (hedge_ratio_pct / 100.0) * beta * bench_ret
+
+    unh_var, unh_cvar = _tail(unh)
+    unh_mean = float(np.mean(unh)) * 100.0
+    best_cap = {
+        "unhedged": None,
+        "put": None,
+        "collar": float((k_call - s0 - collar_cost) / s0 * 100.0),
+        "beta": None,
+    }
+
+    rows = []
+    for key, ret in outcomes.items():
+        var_p, cvar_p = _tail(ret)
+        mean_p = float(np.mean(ret)) * 100.0
+        give_up = unh_mean - mean_p                       # expected return surrendered for the protection
+        reduction = unh_cvar - cvar_p                     # percentage points of tail loss removed
+        rows.append(
+            {
+                "key": key,
+                "label": labels[key],
+                "cost_pct": round(cost_pct[key], 2),
+                "cost_amount": round(capital * cost_pct[key] / 100.0, 2),
+                "mean_pct": round(mean_p, 2),
+                "median_pct": round(float(np.median(ret)) * 100.0, 2),
+                "var_pct": round(var_p, 2),
+                "cvar_pct": round(cvar_p, 2),
+                "cvar_amount": round(capital * cvar_p / 100.0, 2),
+                "worst_pct": round(float(np.min(ret)) * 100.0, 2),
+                "best_pct": None if best_cap[key] is None else round(best_cap[key], 2),
+                "prob_loss_pct": round(float(np.mean(ret < 0.0)) * 100.0, 1),
+                "cvar_reduction_pct": round(reduction, 2),
+                "give_up_pct": round(give_up, 2),
+                "efficiency": None if key == "unhedged" else round(reduction / max(give_up, 0.05), 2),
+            }
+        )
+
+    hedged = [r_ for r_ in rows if r_["key"] != "unhedged" and r_["cvar_reduction_pct"] > 0.0]
+    best_value = max(hedged, key=lambda r_: r_["efficiency"])["key"] if hedged else None
+    lowest_cvar = min(hedged, key=lambda r_: r_["cvar_pct"])["key"] if hedged else None
+
+    # ---- payoff at expiry (analytic) ----
+    moves = np.arange(-40.0, 40.1, 2.0)
+    st_grid = s0 * (1.0 + moves / 100.0)
+    payoff = {
+        "move_pct": [round(float(x), 1) for x in moves],
+        "unhedged": [round(float(x), 2) for x in moves],
+        "put": [round(float((max(s, k_put) - s0 - put_px * carry) / s0 * 100.0), 2) for s in st_grid],
+        "collar": [
+            round(float((min(max(s, k_put), k_call) - s0 - collar_cost) / s0 * 100.0), 2) for s in st_grid
+        ],
+    }
+
+    # ---- outcome distributions (share of simulations per 2% bucket) ----
+    edges = np.arange(-50.0, 60.1, 2.0)
+    centers = (edges[:-1] + edges[1:]) / 2.0
+    kernel = np.array([0.25, 0.5, 0.25])
+
+    def density(ret: np.ndarray) -> list:
+        counts, _ = np.histogram(np.clip(ret * 100.0, edges[0] + 1e-6, edges[-1] - 1e-6), bins=edges)
+        smooth = np.convolve(counts / len(ret) * 100.0, kernel, mode="same")
+        return [round(float(x), 3) for x in smooth]
+
+    dist = {"x": [round(float(c), 1) for c in centers]}
+    for key, ret in outcomes.items():
+        dist[key] = density(ret)
+
+    # ---- protection menu: what each put strike would cost ----
+    strikes = sorted(set(HEDGE_STRIKE_MENU) | {round(put_strike_pct, 2)})
+    menu = []
+    for k_pct in strikes:
+        k = s0 * k_pct / 100.0
+        px = _bs_price(s0, k, t, r, sigma_opt, "put")
+        ret_k = (np.maximum(s_t, k) - s0 - px * carry) / s0
+        _, cvar_k = _tail(ret_k)
+        menu.append(
+            {
+                "strike_pct": float(k_pct),
+                "strike_price": round(k, 2),
+                "premium_pct": round(px * carry / s0 * 100.0, 2),
+                "premium_amount": round(capital * px * carry / s0, 2),
+                "floor_pct": round((k - s0 - px * carry) / s0 * 100.0, 2),
+                "breakeven_pct": round(px * carry / s0 * 100.0, 2),
+                "cvar_pct": round(cvar_k, 2),
+                "selected": bool(abs(k_pct - put_strike_pct) < 1e-9),
+            }
+        )
+
+    return {
+        "spot": round(s0, 2),
+        "horizon_days": horizon_days,
+        "capital": round(capital, 2),
+        "put_strike_pct": put_strike_pct,
+        "call_cap_pct": call_cap_pct,
+        "hedge_ratio_pct": hedge_ratio_pct,
+        "iv_premium_pct": iv_premium_pct,
+        "rate_pct": rate_pct,
+        "sigma_realized_pct": round(sigma * 100.0, 1),
+        "sigma_option_pct": round(sigma_opt * 100.0, 1),
+        "drift_pct": round(mu_log * 100.0, 1),
+        "put_premium_pct": round(put_px * carry / s0 * 100.0, 2),
+        "call_premium_pct": round(call_px * carry / s0 * 100.0, 2),
+        "bench_available": bool(bench_ok),
+        "beta": None if beta is None else round(beta, 2),
+        "correlation": None if corr is None else round(corr, 2),
+        "unhedged_var_pct": round(unh_var, 2),
+        "unhedged_cvar_pct": round(unh_cvar, 2),
+        "strategies": rows,
+        "best_value_key": best_value,
+        "lowest_cvar_key": lowest_cvar,
+        "payoff": payoff,
+        "dist": dist,
+        "menu": menu,
+        "n_sims": n_sims,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Long-term plan
+# --------------------------------------------------------------------------- #
+def _monthly_first_prices(close: pd.Series) -> pd.Series:
+    """First trading-day close of every calendar month, indexed by the 1st of the month."""
+    grouped = close.groupby([close.index.year, close.index.month]).first()
+    index = pd.DatetimeIndex([pd.Timestamp(year=int(y), month=int(m), day=1) for y, m in grouped.index])
+    return pd.Series(grouped.to_numpy(dtype=float), index=index)
+
+
+def _sip_monthly_irr(n: int, final_value: float, sip: float) -> float | None:
+    """Monthly rate r with  sip * sum_{k=0}^{n-1} (1+r)^(n-1-k) = final_value  (bisection)."""
+    if n < 12 or sip <= 0.0 or final_value <= 0.0:
+        return None
+    k = np.arange(n - 1, -1, -1, dtype=float)
+    lo, hi = -0.30, 0.50
+    for _ in range(80):
+        mid = (lo + hi) / 2.0
+        fv = float(sip * np.sum((1.0 + mid) ** k))
+        if fv < final_value:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2.0
+
+
+def _drawdown_episodes(close: pd.Series, top: int = 4, min_depth: float = 0.05) -> list:
+    """Deepest peak-to-recovery drawdown episodes with depth, trough and recovery timing."""
+    values = close.to_numpy(dtype=float)
+    dates = close.index
+    if len(values) < 30:
+        return []
+    run_max = np.maximum.accumulate(values)
+    highs = np.flatnonzero(values >= run_max - 1e-12)
+    bounds = [(int(highs[i]), int(highs[i + 1])) for i in range(len(highs) - 1) if highs[i + 1] - highs[i] > 1]
+    if highs[-1] < len(values) - 1:
+        bounds.append((int(highs[-1]), -1))               # still under water at the end of the data
+    out = []
+    for start, end in bounds:
+        stop = len(values) if end == -1 else end
+        seg = values[start:stop]
+        depth = float(seg.min() / values[start] - 1.0)
+        if depth > -min_depth:
+            continue
+        trough = start + int(np.argmin(seg))
+        out.append(
+            {
+                "peak_date": dates[start].strftime("%Y-%m-%d"),
+                "trough_date": dates[trough].strftime("%Y-%m-%d"),
+                "recovery_date": None if end == -1 else dates[end].strftime("%Y-%m-%d"),
+                "depth_pct": round(depth * 100.0, 1),
+                "days_to_trough": int((dates[trough] - dates[start]).days),
+                "days_to_recover": None if end == -1 else int((dates[end] - dates[start]).days),
+                "recovered": end != -1,
+            }
+        )
+    out.sort(key=lambda e: e["depth_pct"])
+    return out[:top]
+
+
+def _required_sip(a: np.ndarray, b: np.ndarray, target: float, confidence: float) -> float | None:
+    """Smallest starting monthly SIP s such that P(a + s*b >= target) >= confidence."""
+    q = (1.0 - confidence) * 100.0
+
+    def quantile(s: float) -> float:
+        return float(np.percentile(a + s * b, q))
+
+    if quantile(0.0) >= target:
+        return 0.0
+    med_b = max(float(np.median(b)), 1e-9)
+    hi = max(1.0, target / med_b)
+    for _ in range(60):
+        if quantile(hi) >= target:
+            break
+        hi *= 2.0
+    else:
+        return None
+    lo = 0.0
+    for _ in range(45):
+        mid = (lo + hi) / 2.0
+        if quantile(mid) >= target:
+            hi = mid
+        else:
+            lo = mid
+    return float(hi)
+
+
+def run_longterm_lab(
+    close: pd.Series,
+    monthly_sip: float,
+    corpus: float,
+    years: int,
+    step_up_pct: float = 0.0,
+    goal: float = 0.0,
+    inflation_pct: float = 6.0,
+    expected_return_pct: float = 11.0,
+    vol_pct: float | None = None,
+    n_sims: int = 4000,
+    random_state: int = 42,
+) -> dict:
+    """
+    Long-term investing planner.
+
+    1. History: monthly SIP vs. lump sum on the supplied price history (same total money), the SIP's
+       annualized IRR, how often SIP beat lump sum over rolling 5-year windows, and the deepest
+       drawdowns with their recovery times.
+    2. Plan: Monte Carlo (monthly lognormal steps) of corpus + SIP (with optional annual step-up)
+       using the user's expected return, and volatility from history unless given. Reports the odds of
+       reaching `goal` (today's money, grown by inflation) and the SIP needed for 50/80/90% confidence.
+
+    All values are native Python types. Money is in the asset's own currency.
+    """
+    def num(v, name, lo, hi):
+        try:
+            x = float(v)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{name} must be a number.") from exc
+        if not np.isfinite(x) or not lo <= x <= hi:
+            raise ValueError(f"{name} must be between {lo:g} and {hi:g}.")
+        return x
+
+    monthly_sip = num(monthly_sip, "Monthly SIP", 0.0, 1e9)
+    corpus = num(corpus, "Starting corpus", 0.0, 1e12)
+    goal = num(goal, "Goal", 0.0, 1e13)
+    years = int(num(years, "Years", 1, PLAN_MAX_YEARS))
+    step_up = num(step_up_pct, "Annual step-up", 0.0, 50.0) / 100.0
+    inflation = num(inflation_pct, "Inflation", 0.0, 30.0) / 100.0
+    exp_ret = num(expected_return_pct, "Expected return", -10.0, 40.0) / 100.0
+    n_sims = int(np.clip(int(n_sims), 500, PLAN_MAX_SIMS))
+    if monthly_sip + corpus <= 0.0:
+        raise ValueError("Enter a monthly SIP, a starting corpus, or both.")
+
+    close = close.dropna()
+    close = close[close > 0.0]
+    if len(close) < 60:
+        raise ValueError("Need at least 60 trading days of history for volatility; try a longer period.")
+    log_ret = np.diff(np.log(close.to_numpy(dtype=float)))
+    log_ret = log_ret[np.isfinite(log_ret)]
+    hist_vol = float(np.std(log_ret, ddof=1) * math.sqrt(TRADING_DAYS))
+    if vol_pct is None or str(vol_pct).strip() == "":
+        vol, vol_source = float(np.clip(hist_vol, 0.05, 0.60)), "history"
+    else:
+        vol, vol_source = num(vol_pct, "Volatility", 1.0, 80.0) / 100.0, "user"
+
+    # ------------------------------------------------------------------ history
+    history = None
+    months = _monthly_first_prices(close)
+    n = len(months)
+    first_price, last_price = float(close.iloc[0]), float(close.iloc[-1])
+    span_years = max((close.index[-1] - close.index[0]).days / 365.25, 1e-9)
+    asset_cagr = (last_price / first_price) ** (1.0 / span_years) - 1.0
+    sip_for_history = monthly_sip if monthly_sip > 0.0 else max(corpus / 120.0, 1.0)
+    if n >= 24:
+        px = months.to_numpy(dtype=float)
+        units = np.cumsum(sip_for_history / px)
+        sip_value = units * px
+        invested = sip_for_history * np.arange(1, n + 1, dtype=float)
+        lump_units = invested[-1] / px[0]
+        lump_value = lump_units * px
+        irr_m = _sip_monthly_irr(n, float(sip_value[-1]), sip_for_history)
+        lump_years = max((n - 1) / 12.0, 1e-9)
+
+        win = 60 if n >= 84 else (n // 2 if n >= 36 else 0)
+        win_rate = median_ratio = None
+        if win:
+            inv_cum = np.concatenate(([0.0], np.cumsum(1.0 / px)))
+            starts = np.arange(0, n - win + 1)
+            sip_end = sip_for_history * (inv_cum[starts + win] - inv_cum[starts]) * px[starts + win - 1]
+            lump_end = sip_for_history * win / px[starts] * px[starts + win - 1]
+            win_rate = float(np.mean(sip_end > lump_end) * 100.0)
+            median_ratio = float(np.median(sip_end / lump_end))
+
+        step = max(1, int(math.ceil(n / 160)))
+        pick = np.unique(np.concatenate((np.arange(0, n, step), [n - 1])))
+        history = {
+            "labels": [months.index[i].strftime("%Y-%m") for i in pick],
+            "invested": [round(float(invested[i]), 2) for i in pick],
+            "sip_value": [round(float(sip_value[i]), 2) for i in pick],
+            "lump_value": [round(float(lump_value[i]), 2) for i in pick],
+            "monthly_amount": round(float(sip_for_history), 2),
+            "n_months": int(n),
+            "total_invested": round(float(invested[-1]), 2),
+            "sip_final": round(float(sip_value[-1]), 2),
+            "lump_final": round(float(lump_value[-1]), 2),
+            "sip_irr_pct": None if irr_m is None else round(((1.0 + irr_m) ** 12 - 1.0) * 100.0, 2),
+            "lump_cagr_pct": round(((lump_value[-1] / invested[-1]) ** (1.0 / lump_years) - 1.0) * 100.0, 2),
+            "rolling_window_months": int(win),
+            "sip_win_rate_pct": None if win_rate is None else round(win_rate, 1),
+            "median_sip_vs_lump": None if median_ratio is None else round(median_ratio, 3),
+        }
+
+    # ------------------------------------------------------------------ plan simulation
+    mu_ln = math.log1p(exp_ret)
+    drift_m = (mu_ln - 0.5 * vol**2) / 12.0
+    vol_m = vol / math.sqrt(12.0)
+    rng = np.random.default_rng(random_state)
+    half = (n_sims + 1) // 2
+    g_cum = np.ones(n_sims)
+    c_cum = np.zeros(n_sims)
+    g_snap, c_snap = [g_cum.copy()], [c_cum.copy()]
+    for step_i in range(years * 12):
+        z = rng.standard_normal(half)
+        z = np.concatenate([z, -z])[:n_sims]
+        growth = np.exp(drift_m + vol_m * z)
+        c_cum = (c_cum + (1.0 + step_up) ** (step_i // 12)) * growth     # unit SIP paid at month start
+        g_cum = g_cum * growth
+        if (step_i + 1) % 12 == 0:
+            g_snap.append(g_cum.copy())
+            c_snap.append(c_cum.copy())
+    g_arr, c_arr = np.array(g_snap), np.array(c_snap)
+    value = corpus * g_arr + monthly_sip * c_arr                           # (years+1, n_sims)
+    pcts = np.percentile(value, [5, 25, 50, 75, 95], axis=1)
+
+    yearly_contrib = np.array([12.0 * (1.0 + step_up) ** j for j in range(years)])
+    invested_path = corpus + monthly_sip * np.concatenate(([0.0], np.cumsum(yearly_contrib)))
+
+    end = value[-1]
+    target = goal * (1.0 + inflation) ** years if goal > 0.0 else 0.0
+    prob_goal = float(np.mean(end >= target) * 100.0) if goal > 0.0 else None
+    a_end, b_end = corpus * g_arr[-1], c_arr[-1]
+    req = {}
+    if goal > 0.0:
+        for conf in (0.5, 0.8, 0.9):
+            s = _required_sip(a_end, b_end, target, conf)
+            req[str(int(conf * 100))] = None if s is None else round(s, 2)
+
+    real_div = (1.0 + inflation) ** years
+    return {
+        "years": years,
+        "monthly_sip": round(monthly_sip, 2),
+        "corpus": round(corpus, 2),
+        "step_up_pct": round(step_up * 100.0, 1),
+        "goal_today": round(goal, 2),
+        "goal_nominal": round(float(target), 2),
+        "inflation_pct": round(inflation * 100.0, 1),
+        "expected_return_pct": round(exp_ret * 100.0, 1),
+        "vol_pct": round(vol * 100.0, 1),
+        "vol_source": vol_source,
+        "hist_vol_pct": round(hist_vol * 100.0, 1),
+        "asset_cagr_pct": round(asset_cagr * 100.0, 2),
+        "history_years": round(span_years, 1),
+        "year_axis": list(range(years + 1)),
+        "p5": [round(float(x), 2) for x in pcts[0]],
+        "p25": [round(float(x), 2) for x in pcts[1]],
+        "p50": [round(float(x), 2) for x in pcts[2]],
+        "p75": [round(float(x), 2) for x in pcts[3]],
+        "p95": [round(float(x), 2) for x in pcts[4]],
+        "invested_path": [round(float(x), 2) for x in invested_path],
+        "total_invested": round(float(invested_path[-1]), 2),
+        "median_end": round(float(pcts[2][-1]), 2),
+        "median_end_real": round(float(pcts[2][-1] / real_div), 2),
+        "p5_end": round(float(pcts[0][-1]), 2),
+        "p5_end_real": round(float(pcts[0][-1] / real_div), 2),
+        "p95_end": round(float(pcts[4][-1]), 2),
+        "prob_goal_pct": None if prob_goal is None else round(prob_goal, 1),
+        "prob_loss_pct": round(float(np.mean(end < invested_path[-1])) * 100.0, 1),
+        "required_sip": req,
+        "history": history,
+        "drawdowns": _drawdown_episodes(close),
+        "n_sims": n_sims,
     }
 
 # Backward-compatible alias.
