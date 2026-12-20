@@ -198,33 +198,49 @@
        Tabs with sliding glider
        --------------------------------------------------------------------- */
     function initTabs() {
-        var nav = $("#topNav");
+        var nav = $("#topNav"), dock = $("#dock");
         if (!nav) return;
-        var glider = $(".nav-glider", nav);
-        var pills = $$(".nav-pill", nav);
+        var ORDER = ["terminal", "portfolio", "math", "faq"];
+        var current = "terminal";
+        var sets = [
+            { glider: $(".nav-glider", nav), btns: $$(".nav-pill", nav) },
+            { glider: dock ? $(".dock-glider", dock) : null, btns: dock ? $$(".dock-btn", dock) : [] }
+        ];
 
-        function moveGlider(instant) {
-            var a = $(".nav-pill.active", nav);
-            if (!a || !glider || !a.offsetWidth) return;
-            if (instant) glider.style.transition = "none";
-            glider.style.width = a.offsetWidth + "px";
-            glider.style.transform = "translateX(" + a.offsetLeft + "px)";
-            if (instant) {
-                void glider.offsetWidth;
-                glider.style.transition = "";
-            }
+        function moveGlider(set, instant) {
+            var a = null, i;
+            for (i = 0; i < set.btns.length; i++) if (set.btns[i].classList.contains("active")) a = set.btns[i];
+            if (!a || !set.glider || !a.offsetWidth) return;      /* hidden at this breakpoint */
+            var g = set.glider;
+            if (instant) g.style.transition = "none";
+            g.style.width = a.offsetWidth + "px";
+            g.style.transform = "translateX(" + a.offsetLeft + "px)";
+            if (instant) { void g.offsetWidth; g.style.transition = ""; }
         }
+        function moveAll(instant) { sets.forEach(function (s) { moveGlider(s, instant); }); }
 
         function activate(target, user) {
             var view = document.getElementById("view-" + target);
             if (!view) return;
-            pills.forEach(function (p) {
-                var on = p.getAttribute("data-tab") === target;
-                p.classList.toggle("active", on);
-                p.setAttribute("aria-selected", on ? "true" : "false");
+            var prev = current, forward = ORDER.indexOf(target) >= ORDER.indexOf(prev);
+            current = target;
+            sets.forEach(function (s) {
+                s.btns.forEach(function (p) {
+                    var on = p.getAttribute("data-tab") === target;
+                    p.classList.toggle("active", on);
+                    if (p.getAttribute("role") === "tab") p.setAttribute("aria-selected", on ? "true" : "false");
+                    else if (on) p.setAttribute("aria-current", "page"); else p.removeAttribute("aria-current");
+                });
             });
-            $$(".tab-view").forEach(function (v) { v.classList.toggle("active", v === view); });
-            moveGlider(false);
+            $$(".tab-view").forEach(function (v) {
+                v.classList.remove("enter-r", "enter-l");
+                v.classList.toggle("active", v === view);
+            });
+            if (user && prev !== target && !REDUCE) {
+                void view.offsetWidth;
+                view.classList.add(forward ? "enter-r" : "enter-l");
+            }
+            moveAll(false);
             tabHooks.forEach(function (fn) { fn(target, view); });
             if (user) {
                 try { history.replaceState(null, "", "#" + target); } catch (e) { /* ignore */ }
@@ -236,12 +252,134 @@
             btn.addEventListener("click", function () { activate(btn.getAttribute("data-tab"), true); });
         });
 
+        /* keyboard: 1-4 jump, [ and ] step */
+        document.addEventListener("keydown", function (e) {
+            if (introState.running || e.metaKey || e.ctrlKey || e.altKey) return;
+            var t = e.target;
+            if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+            var i = -1, k = e.key;
+            if (k >= "1" && k <= "4") i = parseInt(k, 10) - 1;
+            else if (k === "]") i = (ORDER.indexOf(current) + 1) % ORDER.length;
+            else if (k === "[") i = (ORDER.indexOf(current) + ORDER.length - 1) % ORDER.length;
+            if (i < 0) return;
+            e.preventDefault();
+            activate(ORDER[i], true);
+        });
+
         var initial = (location.hash || "").replace("#", "");
         if (initial && document.getElementById("view-" + initial)) activate(initial, false);
 
-        moveGlider(true);
-        window.addEventListener("resize", function () { moveGlider(true); });
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveGlider(true); });
+        moveAll(true);
+        window.addEventListener("resize", function () { moveAll(true); });
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveAll(true); });
+    }
+
+    /* ---------------------------------------------------------------------
+       Story: a pinned photograph scrubbed by scroll (Apple-style).
+       The frame opens from an inset card to full bleed, the camera climbs the
+       tower, three beats of copy cross-fade over it, then the sheet rises over
+       everything. Pure function of scroll position, so it reverses perfectly.
+       --------------------------------------------------------------------- */
+    function initStory() {
+        var story = $("#story"), frame = $("#storyFrame"), img = $("#storyImg"), dim = $("#storyDim"),
+            idx = $("#storyIdx"), bar = $("#storyBar"), stage = $("#storyStage"), sheet = $("#sheet");
+        if (!story || !frame || !img || REDUCE) return;
+        var root = document.documentElement;
+        var beats = $$(".beat", story);
+
+        function wrapWords(node) {
+            Array.prototype.slice.call(node.childNodes).forEach(function (c) {
+                if (c.nodeType === 3) {
+                    var frag = document.createDocumentFragment();
+                    c.nodeValue.split(/(\s+)/).forEach(function (p) {
+                        if (!p) return;
+                        if (/^\s+$/.test(p)) { frag.appendChild(document.createTextNode(" ")); return; }
+                        var s = document.createElement("span");
+                        s.className = "wd"; s.textContent = p; frag.appendChild(s);
+                    });
+                    node.replaceChild(frag, c);
+                } else if (c.nodeType === 1) wrapWords(c);
+            });
+        }
+        $$("h2 .ln", story).forEach(wrapWords);
+
+        var B = [
+            { a: 0.085, b: 0.19, c: 0.29, d: 0.36 },
+            { a: 0.40, b: 0.50, c: 0.63, d: 0.70 },
+            { a: 0.73, b: 0.82, c: 9, d: 9 }
+        ];
+        var items = beats.map(function (el, i) {
+            return { el: el, words: $$(".wd", el), stats: $$(".stat", el), nums: $$(".num[data-count]", el), k: $(".beat-k", el), sub: $(".beat-sub", el), t: B[i] };
+        });
+
+        function sstep(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+        function easeOut(t) { t = clamp(t, 0, 1); return 1 - Math.pow(1 - t, 3); }
+        function easeIO(t) { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+        var raf = 0, lastQ = -1, lastRise = -1;
+        function update() {
+            raf = 0;
+            var vh = window.innerHeight, vw = window.innerWidth;
+            var r = story.getBoundingClientRect();
+            var sr = sheet ? sheet.getBoundingClientRect().top : vh * 2;
+            root.classList.toggle("dock-on", sr < vh * 0.3);
+            if (r.bottom < -50) { stage.style.visibility = "hidden"; return; }
+            stage.style.visibility = "";
+            if (r.top > vh + 50) return;
+
+            var Hc = story.offsetHeight, total = Math.max(1, Hc - 2 * vh);
+            var q = clamp(-r.top / total, 0, 1);
+            var rise = clamp((-r.top - total) / vh, 0, 1);
+            if (q === lastQ && rise === lastRise) return;
+            lastQ = q; lastRise = rise;
+
+            /* 1. the frame opens from an inset card to full bleed */
+            var open = easeOut(q / 0.17);
+            var it = (vw < 720 ? 13 : 11) * (1 - open), il = (vw < 720 ? 7 : 20) * (1 - open), rad = 34 * (1 - open);
+            frame.style.clipPath = "inset(" + it.toFixed(2) + "vh " + il.toFixed(2) + "vw round " + rad.toFixed(1) + "px)";
+
+            /* 2. the camera climbs the tower */
+            var s = lerp(1.06, 2.05, easeIO(q));
+            img.style.transform = "scale(" + s.toFixed(4) + ")";
+            dim.style.opacity = (0.18 * sstep(q / 0.2) + 0.7 * rise * rise).toFixed(3);
+
+            /* 3. beats */
+            var n = 0, i, j, it_, t, o, inn, out, w, wi, y, nn;
+            for (i = 0; i < items.length; i++) {
+                it_ = items[i]; t = it_.t;
+                inn = sstep((q - t.a) / (t.b - t.a));
+                out = t.c > 5 ? 0 : sstep((q - t.c) / (t.d - t.c));
+                o = inn * (1 - out);
+                it_.el.style.opacity = o.toFixed(3);
+                it_.el.style.visibility = o < 0.004 ? "hidden" : "";
+                y = (1 - inn) * 26 - out * 34;
+                it_.el.style.transform = "translate3d(0," + y.toFixed(1) + "px,0)";
+                if (it_.k) it_.k.style.opacity = sstep((q - t.a) / (t.b - t.a) * 1.6).toFixed(3);
+                for (j = 0; j < it_.words.length; j++) {
+                    w = sstep((q - t.a - j * 0.011) / (t.b - t.a));
+                    wi = it_.words[j].style;
+                    wi.opacity = w.toFixed(3);
+                    wi.transform = "translate3d(0," + ((1 - w) * 0.55).toFixed(3) + "em,0)";
+                }
+                if (it_.sub) it_.sub.style.opacity = sstep((q - t.a - 0.05) / (t.b - t.a)).toFixed(3);
+                for (j = 0; j < it_.stats.length; j++) {
+                    w = sstep((q - t.a - j * 0.028) / (t.b - t.a));
+                    it_.stats[j].style.opacity = w.toFixed(3);
+                    it_.stats[j].style.transform = "translate3d(0," + ((1 - w) * 46).toFixed(1) + "px,0)";
+                }
+                for (j = 0; j < it_.nums.length; j++) {
+                    nn = parseInt(it_.nums[j].getAttribute("data-count"), 10) || 0;
+                    it_.nums[j].textContent = String(Math.round(nn * easeOut((q - t.a - 0.02) / 0.14)));
+                }
+                if (o > 0.5) n = i;
+            }
+            if (idx) idx.textContent = "0" + (n + 1);
+            if (bar) bar.style.setProperty("--q", q.toFixed(4));
+        }
+        function request() { if (!raf) raf = requestAnimationFrame(update); }
+        window.addEventListener("scroll", request, { passive: true });
+        window.addEventListener("resize", function () { lastQ = -1; request(); });
+        update();
     }
 
     /* ---------------------------------------------------------------------
@@ -277,15 +415,15 @@
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
             gradLine = ctx.createLinearGradient(0, 0, w, 0);
-            gradLine.addColorStop(0, "rgba(0,224,255,0)");
-            gradLine.addColorStop(0.18, "rgba(0,224,255,1)");
-            gradLine.addColorStop(0.45, "rgba(123,97,255,1)");
-            gradLine.addColorStop(0.74, "rgba(255,46,136,1)");
-            gradLine.addColorStop(1, "rgba(255,176,32,0)");
+            gradLine.addColorStop(0, "rgba(255,255,255,0)");
+            gradLine.addColorStop(0.18, "rgba(255,255,255,1)");
+            gradLine.addColorStop(0.55, "rgba(198,255,58,1)");
+            gradLine.addColorStop(0.74, "rgba(255,255,255,1)");
+            gradLine.addColorStop(1, "rgba(184,184,184,0)");
 
             gradFill = ctx.createLinearGradient(0, hgt * 0.35, 0, hgt);
-            gradFill.addColorStop(0, "rgba(123,97,255,0.18)");
-            gradFill.addColorStop(1, "rgba(123,97,255,0)");
+            gradFill.addColorStop(0, "rgba(198,255,58,0.14)");
+            gradFill.addColorStop(1, "rgba(198,255,58,0)");
 
             if (REDUCE) draw(0);
         }
@@ -341,7 +479,7 @@
                 var py = waveY(px, p.l, t) + Math.sin(t * 1.5 + p.p) * 6;
                 var tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2 + p.p));
                 ctx.globalAlpha = tw * 0.9;
-                ctx.fillStyle = p.gold ? "#FF2E88" : "#00E0FF";
+                ctx.fillStyle = p.gold ? "#C6FF3A" : "#FFFFFF";
                 ctx.beginPath();
                 ctx.arc(px, py, p.r, 0, 6.283);
                 ctx.fill();
@@ -628,7 +766,7 @@
         function X(i) { return m.l + (i / (n - 1)) * pw; }
         function Y(v) { return m.t + (1 - (v - scale.lo) / (scale.hi - scale.lo)) * ph; }
 
-        var clipRect = chartDefs(svgEl, "eq", "#19F58B", 3.4);
+        var clipRect = chartDefs(svgEl, "eq", "#C6FF3A", 3.4);
         clipRect.setAttribute("height", hgt);
         clipRect.setAttribute("width", animate ? 0 : w);
 
@@ -642,8 +780,8 @@
         var gClip = s("g", { "clip-path": "url(#eqClip)" }, svgEl);
         var mlPath = pathOf(ml, X, Y);
         s("path", { d: mlPath + "L" + X(n - 1).toFixed(1) + " " + (m.t + ph) + "L" + X(0).toFixed(1) + " " + (m.t + ph) + "Z", fill: "url(#eqArea)" }, gClip);
-        s("path", { d: pathOf(bh, X, Y), fill: "none", stroke: "#FFB020", "stroke-width": 1.6, "stroke-dasharray": "5 5", "stroke-linejoin": "round", opacity: 0.95 }, gClip);
-        s("path", { d: mlPath, fill: "none", stroke: "#19F58B", "stroke-width": 2.4, "stroke-linejoin": "round", "stroke-linecap": "round", filter: "url(#eqGlow)" }, gClip);
+        s("path", { d: pathOf(bh, X, Y), fill: "none", stroke: "#B8B8B8", "stroke-width": 1.6, "stroke-dasharray": "5 5", "stroke-linejoin": "round", opacity: 0.95 }, gClip);
+        s("path", { d: mlPath, fill: "none", stroke: "#C6FF3A", "stroke-width": 2.4, "stroke-linejoin": "round", "stroke-linecap": "round", filter: "url(#eqGlow)" }, gClip);
 
         var markerAt = {};
         var gMark = s("g", { "class": "markers" }, svgEl);
@@ -656,23 +794,23 @@
                 points: up
                     ? x + "," + (y - 11) + " " + (x - 5.5) + "," + (y - 2) + " " + (x + 5.5) + "," + (y - 2)
                     : x + "," + (y + 11) + " " + (x - 5.5) + "," + (y + 2) + " " + (x + 5.5) + "," + (y + 2),
-                fill: up ? "#19F58B" : "#FF4D6D", stroke: "#030305", "stroke-width": 1.2
+                fill: up ? "#C6FF3A" : "#8E8E8E", stroke: "#030303", "stroke-width": 1.2
             }, gMark);
         });
 
-        var head = s("circle", { r: 4.5, fill: "#E9FFF3", stroke: "#19F58B", "stroke-width": 2, opacity: 0 }, svgEl);
+        var head = s("circle", { r: 4.5, fill: "#F6FFD6", stroke: "#C6FF3A", "stroke-width": 2, opacity: 0 }, svgEl);
 
         var xh = s("line", { "class": "xhair", y1: m.t, y2: m.t + ph, style: "display:none" }, svgEl);
-        var dotA = s("circle", { r: 4.5, fill: "#19F58B", stroke: "#030305", "stroke-width": 2, style: "display:none" }, svgEl);
-        var dotB = s("circle", { r: 4, fill: "#FFB020", stroke: "#030305", "stroke-width": 2, style: "display:none" }, svgEl);
+        var dotA = s("circle", { r: 4.5, fill: "#C6FF3A", stroke: "#030303", "stroke-width": 2, style: "display:none" }, svgEl);
+        var dotB = s("circle", { r: 4, fill: "#B8B8B8", stroke: "#030303", "stroke-width": 2, style: "display:none" }, svgEl);
 
         var tip = $("#chartTooltip"), wrap = svgEl.parentElement;
         var tDate, r1, r2, r3, tSig;
         if (tip) {
             tip.textContent = "";
             tDate = h("div", "tt-date");
-            r1 = ttRow("#19F58B", "STRATEGY");
-            r2 = ttRow("#FFB020", "BUY & HOLD");
+            r1 = ttRow("#C6FF3A", "STRATEGY");
+            r2 = ttRow("#B8B8B8", "BUY & HOLD");
             r3 = ttRow(null, "VS BENCHMARK");
             tSig = h("div", "tt-sig");
             tip.appendChild(tDate); tip.appendChild(r1.row); tip.appendChild(r2.row); tip.appendChild(r3.row); tip.appendChild(tSig);
@@ -738,7 +876,7 @@
         function X(i) { return m.l + (i / (n - 1)) * pw; }
         function Y(v) { return m.t + (1 - (v - scale.lo) / (scale.hi - scale.lo)) * ph; }
 
-        var clipRect = chartDefs(svgEl, "mc", "#00E0FF", 3.2);
+        var clipRect = chartDefs(svgEl, "mc", "#FFFFFF", 3.2);
         clipRect.setAttribute("height", hgt);
         clipRect.setAttribute("width", animate ? 0 : w);
 
@@ -754,14 +892,14 @@
         var cone = pathOf(bull, X, Y);
         for (var i = n - 1; i >= 0; i--) cone += "L" + X(i).toFixed(1) + " " + Y(bear[i]).toFixed(1);
         s("path", { d: cone + "Z", fill: "url(#mcArea)" }, gClip);
-        s("path", { d: pathOf(bear, X, Y), fill: "none", stroke: "#FF4D6D", "stroke-width": 1.6, "stroke-dasharray": "5 5", "stroke-linejoin": "round" }, gClip);
-        s("path", { d: pathOf(bull, X, Y), fill: "none", stroke: "#00E0FF", "stroke-width": 1.8, "stroke-linejoin": "round" }, gClip);
-        s("path", { d: pathOf(med, X, Y), fill: "none", stroke: "#EBFFB0", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round", filter: "url(#mcGlow)" }, gClip);
+        s("path", { d: pathOf(bear, X, Y), fill: "none", stroke: "#8E8E8E", "stroke-width": 1.6, "stroke-dasharray": "5 5", "stroke-linejoin": "round" }, gClip);
+        s("path", { d: pathOf(bull, X, Y), fill: "none", stroke: "#FFFFFF", "stroke-width": 1.8, "stroke-linejoin": "round" }, gClip);
+        s("path", { d: pathOf(med, X, Y), fill: "none", stroke: "#C6FF3A", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round", filter: "url(#mcGlow)" }, gClip);
 
         var head = s("circle", { r: 4.5, fill: "#F6FFD6", stroke: "#C6FF3A", "stroke-width": 2, opacity: 0 }, svgEl);
         var xh = s("line", { "class": "xhair", y1: m.t, y2: m.t + ph, style: "display:none" }, svgEl);
-        var dots = [["#00E0FF", bull], ["#EBFFB0", med], ["#FF4D6D", bear]].map(function (c) {
-            return { arr: c[1], el: s("circle", { r: 4, fill: c[0], stroke: "#030305", "stroke-width": 2, style: "display:none" }, svgEl) };
+        var dots = [["#FFFFFF", bull], ["#C6FF3A", med], ["#8E8E8E", bear]].map(function (c) {
+            return { arr: c[1], el: s("circle", { r: 4, fill: c[0], stroke: "#030303", "stroke-width": 2, style: "display:none" }, svgEl) };
         });
 
         var tip = $("#mcTooltip"), wrap = svgEl.parentElement;
@@ -769,7 +907,7 @@
         if (tip) {
             tip.textContent = "";
             tDate = h("div", "tt-date");
-            rows = [ttRow("#00E0FF", "P95 BULL"), ttRow("#EBFFB0", "P50 MEDIAN"), ttRow("#FF4D6D", "P5 BEAR")];
+            rows = [ttRow("#FFFFFF", "P95 BULL"), ttRow("#C6FF3A", "P50 MEDIAN"), ttRow("#8E8E8E", "P5 BEAR")];
             tip.appendChild(tDate);
             rows.forEach(function (r) { tip.appendChild(r.row); });
         }
@@ -819,8 +957,8 @@
         function Y(v) { return H - 6 - ((v - lo) / rng) * (H - 14); }
         var defs = s("defs", null, svgEl);
         var g = s("linearGradient", { id: "sparkGrad", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-        s("stop", { offset: "0%", "stop-color": "#19F58B", "stop-opacity": 0.3 }, g);
-        s("stop", { offset: "100%", "stop-color": "#19F58B", "stop-opacity": 0 }, g);
+        s("stop", { offset: "0%", "stop-color": "#C6FF3A", "stop-opacity": 0.3 }, g);
+        s("stop", { offset: "100%", "stop-color": "#C6FF3A", "stop-opacity": 0 }, g);
         var line = pathOf(ml, X, Y);
         s("path", { "class": "spark-area", d: line + "L" + W + " " + H + "L0 " + H + "Z", fill: "url(#sparkGrad)" }, svgEl);
         s("path", { "class": "spark-line", d: line, pathLength: 1 }, svgEl);
@@ -1091,9 +1229,9 @@
        Portfolio Lab
        --------------------------------------------------------------------- */
     function corrColor(v) {
-        if (v >= 0.7) return "rgba(255,77,109," + (0.16 + clamp((v - 0.7) / 0.3, 0, 1) * 0.32).toFixed(2) + ")";
-        if (v <= 0.25) return "rgba(25,245,139," + (0.12 + clamp(0.25 - v, 0, 1) * 0.3).toFixed(2) + ")";
-        return "rgba(0, 224, 255,0.08)";
+        if (v >= 0.7) return "rgba(142,142,142," + (0.16 + clamp((v - 0.7) / 0.3, 0, 1) * 0.32).toFixed(2) + ")";
+        if (v <= 0.25) return "rgba(198,255,58," + (0.12 + clamp(0.25 - v, 0, 1) * 0.3).toFixed(2) + ")";
+        return "rgba(255,255,255,0.08)";
     }
 
     function renderPortfolio(d) {
@@ -1155,7 +1293,7 @@
                 '<section class="glass cell c-7">' +
                     '<div class="panel-header"><span>Pairwise correlation matrix</span><span class="mono-dim">Red ≥ 0.70 = high concentration</span></div>' +
                     '<div class="table-scroll" data-lenis-prevent><table class="trade-table corr-table"><thead><tr><th>ASSET</th>' + corrHead + '</tr></thead><tbody>' + corrRows + '</tbody></table></div>' +
-                    '<div class="corr-legend"><span><i style="background:rgba(255,77,109,0.45)"></i>0.70 and above</span><span><i style="background:rgba(0, 224, 255,0.2)"></i>moderate</span><span><i style="background:rgba(25,245,139,0.4)"></i>0.25 and below</span></div>' +
+                    '<div class="corr-legend"><span><i style="background:rgba(142,142,142,0.45)"></i>0.70 and above</span><span><i style="background:rgba(255,255,255,0.2)"></i>moderate</span><span><i style="background:rgba(198,255,58,0.4)"></i>0.25 and below</span></div>' +
                 '</section>' +
                 '<section class="glass cell c-5">' +
                     '<div class="panel-header"><span>Optimal minimum-variance allocation</span></div>' +
@@ -1345,7 +1483,7 @@
 
         var root = document.documentElement;
         var READY = 3700, NB = 12;
-        var PAL = [[0, 224, 255], [123, 97, 255], [255, 46, 136], [255, 176, 32]];
+        var PAL = [[255, 255, 255], [238, 255, 186], [198, 255, 58]];
         var LOGS = [
             [150, "BOOT HINDSIGHT KERNEL v4.0"], [600, "FEATURE ENGINE ........ 8 / 8"], [1100, "CHRONOLOGICAL SPLIT ..... 70 / 30"],
             [1650, "PERMUTATION AUDIT ....... ARMED x300"], [2200, "MONTE CARLO ............. ANTITHETIC GBM"],
@@ -1558,7 +1696,7 @@
             /* scroll-scrubbed camera: drift up, push in, fade out */
             el.style.setProperty("--p", p.toFixed(4));
             el.style.transform = "translate3d(0," + (-e * H * 0.14).toFixed(1) + "px,0) scale(" + (1 + e * 0.1).toFixed(4) + ")";
-            el.style.opacity = (1 - smooth((p - 0.25) / 0.75)).toFixed(3);
+            el.style.opacity = (1 - smooth((p - 0.6) / 0.4)).toFixed(3);
         }
 
         function play() {
@@ -1633,7 +1771,7 @@
         var dpr = Math.min(window.devicePixelRatio || 1, 2), W = window.innerWidth, H = window.innerHeight;
         c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        var colors = ["#C6FF3A", "#19F58B", "#00E0FF", "#FF2E88", "#FFB020", "#7B61FF", "#FFFFFF"], ps = [], i;
+        var colors = ["#C6FF3A", "#C6FF3A", "#FFFFFF", "#FFFFFF", "#9A9A9A", "#C6FF3A", "#FFFFFF"], ps = [], i;
         for (i = 0; i < 150; i++) {
             var a = Math.random() * 6.283, sp = 2 + Math.random() * 9;
             ps.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3, r: Math.random() * 6.283, vr: (Math.random() - 0.5) * 0.4, s: 3 + Math.random() * 4, c: colors[i % colors.length], l: 1 });
@@ -1777,10 +1915,10 @@
             var c = SPLIT + smooth(T / 5.2) * (N - 1 - SPLIT), ci = Math.floor(c), cf = c - ci;
             ctx.clearRect(0, 0, w, hh);
 
-            ctx.fillStyle = "rgba(0,224,255,0.07)"; ctx.fillRect(M.l, M.t - 18, X(SPLIT) - M.l, ph + 26);
+            ctx.fillStyle = "rgba(255,255,255,0.07)"; ctx.fillRect(M.l, M.t - 18, X(SPLIT) - M.l, ph + 26);
             ctx.fillStyle = "rgba(198,255,58,0.07)"; ctx.fillRect(X(SPLIT), M.t - 18, w - M.r - X(SPLIT), ph + 26);
             ctx.font = MONO;
-            ctext(ctx, "TRAIN · OLDEST 70%", M.l + 8, M.t - 6, "rgba(0,224,255,0.95)");
+            ctext(ctx, "TRAIN · OLDEST 70%", M.l + 8, M.t - 6, "rgba(255,255,255,0.95)");
             ctext(ctx, "TRADE · UNSEEN 30%", X(SPLIT) + 8, M.t - 6, "rgba(198,255,58,0.95)");
 
             var pulse = 0.5 + 0.5 * Math.sin(now * 0.004);
@@ -1796,7 +1934,7 @@
                 if (fracEnd && b < N - 1) ctx.lineTo(X(b + fracEnd), Y(lerp(p[b], p[b + 1], fracEnd)));
             }
             ctx.lineJoin = "round"; ctx.lineWidth = 1.7; ctx.setLineDash([]);
-            ctx.strokeStyle = "#00E0FF"; trace(0, SPLIT, 0); ctx.stroke();
+            ctx.strokeStyle = "#FFFFFF"; trace(0, SPLIT, 0); ctx.stroke();
 
             var a0 = Math.max(0, c - LB), ax = X(a0), cx = X(c);
             ctx.fillStyle = "rgba(198,255,58,0.11)"; ctx.fillRect(ax, M.t - 6, cx - ax, ph + 12);
@@ -1819,7 +1957,7 @@
             ctext(ctx, "t", cx + 6, M.t + 4, "#fff");
             if (cx < w - M.r - 90) ctext(ctx, "t+1 = ?  (hidden)", cx + 12, cy - 10, "rgba(255,255,255,0.45)");
 
-            ctext(ctx, "weights frozen after fit ▸", X(SPLIT) - 8, hh - 8, "rgba(0,224,255,0.9)", "right");
+            ctext(ctx, "weights frozen after fit ▸", X(SPLIT) - 8, hh - 8, "rgba(255,255,255,0.9)", "right");
             ctext(ctx, "fees charged every order", X(SPLIT) + 8, hh - 8, "rgba(198,255,58,0.9)");
         } };
     }
@@ -1900,7 +2038,7 @@
             for (i = 0; i < BINS; i++) {
                 var bx = M.l + i * bw, bh = disp[i] / maxC * ph * 0.92, center = bLo + (i + 0.5) / BINS * (bHi - bLo);
                 var hot = center >= actual;
-                ctx.fillStyle = hot ? "rgba(255,77,109,0.78)" : "rgba(0,224,255,0.6)";
+                ctx.fillStyle = hot ? "rgba(142,142,142,0.78)" : "rgba(255,255,255,0.6)";
                 ctx.fillRect(bx + 1.5, M.t + ph - bh, bw - 3, bh);
             }
             var ax = XV(actual);
@@ -1910,9 +2048,9 @@
             ctx.beginPath(); ctx.moveTo(ax, M.t); ctx.lineTo(ax, M.t + ph); ctx.stroke();
             ctx.restore();
             var right = ax > w * 0.7;
-            ctext(ctx, "YOURS " + actual.toFixed(2), right ? ax - 8 : ax + 8, M.t + 12, "#EBFFB0", right ? "right" : "left");
-            ctext(ctx, "LUCK-ONLY SHARPE ▸", M.l, hh - 10, "rgba(0,224,255,0.9)");
-            ctext(ctx, "red = luck matched or beat you", w - M.r, hh - 10, "rgba(255,77,109,0.9)", "right");
+            ctext(ctx, "YOURS " + actual.toFixed(2), right ? ax - 8 : ax + 8, M.t + 12, "#C6FF3A", right ? "right" : "left");
+            ctext(ctx, "LUCK-ONLY SHARPE ▸", M.l, hh - 10, "rgba(255,255,255,0.9)");
+            ctext(ctx, "grey = luck matched or beat you", w - M.r, hh - 10, "rgba(142,142,142,0.9)", "right");
         } };
     }
 
@@ -1963,7 +2101,7 @@
             ctx.fillStyle = "rgba(198,255,58,0.06)"; ctx.fillRect(X(SHOCK), M.t, w - M.r - X(SHOCK), topH - M.t);
             ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(198,255,58,0.6)";
             ctx.beginPath(); ctx.moveTo(X(SHOCK), M.t); ctx.lineTo(X(SHOCK), barTop + barH); ctx.stroke(); ctx.setLineDash([]);
-            ctext(ctx, "VOL SHOCK ▸", X(SHOCK) + 6, M.t + 12, "#EBFFB0");
+            ctext(ctx, "VOL SHOCK ▸", X(SHOCK) + 6, M.t + 12, "#C6FF3A");
 
             function line(arr, color, width, dash, glow) {
                 ctx.save();
@@ -1974,13 +2112,13 @@
                 ctx.stroke(); ctx.restore();
             }
             line(sig, "rgba(255,255,255,0.45)", 1.2, [3, 4], false);
-            line(rw, "#00E0FF", 1.8, null, false);
+            line(rw, "#FFFFFF", 1.8, null, false);
             line(ew, "#C6FF3A", 2.4, null, true);
 
             var bw = Math.max(1, pw / N - 0.6), rmax = 0.07;
             for (var k = 0; k <= upto; k++) {
                 var bh = clamp(Math.abs(r[k]) / rmax, 0, 1) * barH * 0.5;
-                ctx.fillStyle = r[k] >= 0 ? "rgba(25,245,139,0.6)" : "rgba(255,77,109,0.6)";
+                ctx.fillStyle = r[k] >= 0 ? "rgba(198,255,58,0.6)" : "rgba(142,142,142,0.6)";
                 ctx.fillRect(X(k) - bw / 2, barTop + barH * 0.5 - (r[k] >= 0 ? bh : 0), bw, bh);
             }
             ctext(ctx, "DAILY RETURNS", M.l, hh - 4, "rgba(255,255,255,0.3)");
@@ -2036,7 +2174,7 @@
 
             ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = 1; ctx.lineJoin = "round";
             for (var q = 0; q < paths.length; q++) {
-                ctx.strokeStyle = q % 2 === 0 ? "rgba(0,224,255,0.22)" : "rgba(198,255,58,0.2)";
+                ctx.strokeStyle = q % 2 === 0 ? "rgba(255,255,255,0.22)" : "rgba(198,255,58,0.2)";
                 ctx.beginPath();
                 for (var t = 0; t <= upto; t++) { if (t === 0) ctx.moveTo(X(0), Y(paths[q][0])); else ctx.lineTo(X(t), Y(paths[q][t])); }
                 ctx.stroke();
@@ -2050,10 +2188,10 @@
                 for (var t2 = 0; t2 <= upto; t2++) { if (t2 === 0) ctx.moveTo(X(0), Y(arr[0])); else ctx.lineTo(X(t2), Y(arr[t2])); }
                 ctx.stroke(); ctx.restore();
             }
-            pline(P95, "#00E0FF", 2, null, true); pline(P5, "#FF4D6D", 2, [5, 4], false); pline(P50, "#FFFFFF", 2.4, null, true);
-            ctext(ctx, "P95", X(upto) + 6, Y(P95[upto]) + 3, "#00E0FF");
-            ctext(ctx, "P50", X(upto) + 6, Y(P50[upto]) + 3, "#fff");
-            ctext(ctx, "P5", X(upto) + 6, Y(P5[upto]) + 3, "#FF4D6D");
+            pline(P95, "#FFFFFF", 2, null, true); pline(P5, "#8E8E8E", 2, [5, 4], false); pline(P50, "#C6FF3A", 2.4, null, true);
+            ctext(ctx, "P95", X(upto) + 6, Y(P95[upto]) + 3, "#FFFFFF");
+            ctext(ctx, "P50", X(upto) + 6, Y(P50[upto]) + 3, "#C6FF3A");
+            ctext(ctx, "P5", X(upto) + 6, Y(P5[upto]) + 3, "#8E8E8E");
 
             if (hist > 0) {
                 var B = 22, cnt = new Array(B).fill(0), mxC = 1;
@@ -2107,7 +2245,7 @@
             ctx.font = MONO;
             for (var b = 0; b < B; b++) {
                 var center = LO + (b + 0.5) / B * (HI - LO), bh = counts[b] / mxC * ph * 0.92 * prog;
-                ctx.fillStyle = center <= q ? "rgba(255,77,109,0.8)" : "rgba(0,224,255,0.55)";
+                ctx.fillStyle = center <= q ? "rgba(142,142,142,0.8)" : "rgba(255,255,255,0.55)";
                 ctx.fillRect(M.l + b * bw + 1, M.t + ph - bh, bw - 2, bh);
             }
             ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.4; ctx.beginPath();
@@ -2119,12 +2257,12 @@
             ctx.stroke(); ctx.setLineDash([]);
             ctext(ctx, "normal curve (thin tail)", w - M.r, M.t + 10, "rgba(255,255,255,0.5)", "right");
 
-            ctx.save(); ctx.shadowColor = "#FF4D6D"; ctx.shadowBlur = 10; ctx.strokeStyle = "#FF4D6D"; ctx.lineWidth = 2;
+            ctx.save(); ctx.shadowColor = "#8E8E8E"; ctx.shadowBlur = 10; ctx.strokeStyle = "#8E8E8E"; ctx.lineWidth = 2;
             ctx.beginPath(); ctx.moveTo(X(q), M.t - 6); ctx.lineTo(X(q), M.t + ph); ctx.stroke(); ctx.restore();
             ctx.setLineDash([4, 3]); ctx.strokeStyle = "#C6FF3A"; ctx.lineWidth = 2;
             ctx.beginPath(); ctx.moveTo(X(-cvar), M.t + 6); ctx.lineTo(X(-cvar), M.t + ph); ctx.stroke(); ctx.setLineDash([]);
-            ctext(ctx, "VaR −" + vr.toFixed(1) + "%", X(q) + 6, M.t + 2, "#FF8FA3");
-            ctext(ctx, "CVaR −" + cvar.toFixed(1) + "%", X(-cvar) - 6, M.t + 18, "#EBFFB0", "right");
+            ctext(ctx, "VaR −" + vr.toFixed(1) + "%", X(q) + 6, M.t + 2, "#BDBDBD");
+            ctext(ctx, "CVaR −" + cvar.toFixed(1) + "%", X(-cvar) - 6, M.t + 18, "#C6FF3A", "right");
             ctx.strokeStyle = "rgba(235,255,176,0.7)"; ctx.lineWidth = 1;
             var ay = M.t + ph * 0.45;
             ctx.beginPath(); ctx.moveTo(X(q), ay); ctx.lineTo(X(-cvar) + 4, ay); ctx.stroke();
@@ -2175,7 +2313,7 @@
             for (var x = 0; x <= maxX; x += 0.02) ctx.lineTo(XC(x), YC(2 * x - x * x));
             ctx.lineTo(XC(maxX), YC(0)); ctx.closePath();
             var fillG = ctx.createLinearGradient(0, M.t, 0, YC(-1));
-            fillG.addColorStop(0, "rgba(198,255,58,0.32)"); fillG.addColorStop(0.55, "rgba(198,255,58,0.02)"); fillG.addColorStop(0.6, "rgba(255,77,109,0.04)"); fillG.addColorStop(1, "rgba(255,77,109,0.35)");
+            fillG.addColorStop(0, "rgba(198,255,58,0.32)"); fillG.addColorStop(0.55, "rgba(198,255,58,0.02)"); fillG.addColorStop(0.6, "rgba(142,142,142,0.04)"); fillG.addColorStop(1, "rgba(142,142,142,0.35)");
             ctx.fillStyle = fillG; ctx.fill();
             ctx.save(); ctx.shadowColor = "rgba(255,255,255,0.7)"; ctx.shadowBlur = 8; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.2; ctx.beginPath();
             for (x = 0; x <= maxX; x += 0.02) { if (x === 0) ctx.moveTo(XC(x), YC(2 * x - x * x)); else ctx.lineTo(XC(x), YC(2 * x - x * x)); }
@@ -2187,11 +2325,11 @@
                 ctx.fillStyle = color; ctx.beginPath(); ctx.arc(XC(xv), yv, 5, 0, 6.283); ctx.fill();
                 ctext(ctx, label, XC(xv), yv + dy, color, "center");
             }
-            mark(1, "#C6FF3A", "FULL KELLY", -12); mark(0.5, "#00E0FF", "HALF · 75% of growth", -12); mark(2, "#FF4D6D", "ZERO GROWTH", -12);
+            mark(1, "#C6FF3A", "FULL KELLY", -12); mark(0.5, "#FFFFFF", "HALF · 75% of growth", -12); mark(2, "#8E8E8E", "ZERO GROWTH", -12);
             ctx.setLineDash([3, 4]); ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.beginPath(); ctx.moveTo(XC(bet), M.t); ctx.lineTo(XC(bet), YC(-1)); ctx.stroke(); ctx.setLineDash([]);
             ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(XC(bet), YC(2 * bet - bet * bet), 5.5, 0, 6.283); ctx.fill();
             ctext(ctx, "growth rate vs bet size (× f*)", M.l, topH + 12, "rgba(255,255,255,0.3)");
-            ctext(ctx, "ruin zone", w - M.r, YC(-0.8), "rgba(255,77,109,0.85)", "right");
+            ctext(ctx, "ruin zone", w - M.r, YC(-0.8), "rgba(142,142,142,0.85)", "right");
 
             var A = race(1), Bh = race(0.5), C = race(bet);
             var mn = Math.min(Math.min.apply(null, A), Math.min.apply(null, Bh), Math.min.apply(null, C)), mx = Math.max(Math.max.apply(null, A), Math.max.apply(null, Bh), Math.max.apply(null, C));
@@ -2199,14 +2337,14 @@
             function RX(d) { return M.l + d / D * pw; }
             function RY(v) { return raceT + (1 - (v - mn) / (mx - mn || 1)) * raceH; }
             ctx.strokeStyle = "rgba(255,255,255,0.1)"; ctx.beginPath(); ctx.moveTo(M.l, RY(1)); ctx.lineTo(w - M.r, RY(1)); ctx.stroke();
-            [[A, "#C6FF3A", 2], [Bh, "#00E0FF", 2], [C, "rgba(255,255,255,0.9)", 1.4]].forEach(function (s) {
+            [[A, "#C6FF3A", 2], [Bh, "#FFFFFF", 2], [C, "rgba(255,255,255,0.42)", 1.4]].forEach(function (s) {
                 ctx.strokeStyle = s[1]; ctx.lineWidth = s[2]; ctx.beginPath();
                 for (var d = 0; d <= upto; d++) { if (d === 0) ctx.moveTo(RX(0), RY(s[0][0])); else ctx.lineTo(RX(d), RY(s[0][d])); }
                 ctx.stroke();
             });
             ctext(ctx, "same 252 days, three bet sizes:", M.l, raceT - 4, "rgba(255,255,255,0.35)");
             ctext(ctx, "full", w - M.r, RY(A[upto]) - 4, "#C6FF3A", "right");
-            ctext(ctx, "half", w - M.r, RY(Bh[upto]) + 10, "#00E0FF", "right");
+            ctext(ctx, "half", w - M.r, RY(Bh[upto]) + 10, "#FFFFFF", "right");
         } };
     }
 
@@ -2227,7 +2365,7 @@
             if (!canvas.getContext || canvas.__fx) return;
             canvas.__fx = true;
             var kind = canvas.getAttribute("data-fx") || "corr", cv = bindCanvas(canvas), L = kind === "fan" ? 11 : 7;
-            var palette = ["rgba(0,224,255,", "rgba(123,97,255,", "rgba(255,46,136,", "rgba(198,255,58,", "rgba(255,176,32,"];
+            var palette = ["rgba(255,255,255,", "rgba(154,154,154,", "rgba(255,255,255,", "rgba(198,255,58,", "rgba(184,184,184,"];
             registerViz(canvas.parentElement, { frame: function (now) {
                 var w = cv.w, hh = cv.h, ctx = cv.ctx;
                 if (!w) return;
@@ -2282,6 +2420,7 @@
         initViz();
         initReveal();
         initMarquee();
+        initStory();
         tabHooks.push(function (target, view) { playHero(view); kickViz(); });
 
         try { coverApi = initCover(); } catch (e) { coverApi = null; }

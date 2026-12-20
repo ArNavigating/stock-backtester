@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#030305" />
+    <meta name="theme-color" content="#030303" />
     <title>Hindsight Capital — Risk &amp; Alpha Engine v4.0</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@300..700&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet" />
+    <link rel="preload" as="image" href="{{ url_for('static', filename='img/skyline.jpg') }}" fetchpriority="high" />
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
     <script>
         (function () {
@@ -26,7 +27,7 @@
 <body>
     <!-- ============ COVER: particle word that scrubs away as you scroll ============ -->
     <div id="cover" class="cover" role="region" aria-label="Intro animation">
-        <div class="cover-bg" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i></div>
+        <div class="cover-bg" aria-hidden="true"><img class="cover-photo" src="{{ url_for('static', filename='img/skyline.jpg') }}" alt="" width="2560" height="1440" decoding="async" /></div>
         <canvas id="introCanvas" aria-hidden="true"></canvas>
         <div class="cover-ui">
             <div class="cover-top">
@@ -44,6 +45,40 @@
     </div>
     <div class="cover-spacer" id="coverSpacer" aria-hidden="true"></div>
 
+    <!-- ============ STORY: a pinned photograph that scrubs with scroll ============ -->
+    <section class="story" id="story" aria-label="Why hindsight matters">
+        <div class="story-stage" id="storyStage">
+            <div class="story-frame" id="storyFrame">
+                <img class="story-img" id="storyImg" src="{{ url_for('static', filename='img/tower.jpg') }}" alt="Looking straight up the corner of a glass skyscraper into a heavy grey sky" width="2560" height="1440" decoding="async" />
+                <div class="story-shade"></div>
+                <div class="story-dim" id="storyDim"></div>
+            </div>
+            <div class="story-copy">
+                <div class="beat" data-beat="0">
+                    <p class="beat-k"><b>01</b>The problem</p>
+                    <h2><span class="ln">Every chart looks</span><span class="ln"><em>obvious</em> in hindsight.</span></h2>
+                </div>
+                <div class="beat" data-beat="1">
+                    <p class="beat-k"><b>02</b>The method</p>
+                    <h2><span class="ln">So we only trust</span><span class="ln">what the model <em>never saw.</em></span></h2>
+                    <p class="beat-sub">Train on the oldest 70% of history, trade the unseen 30%, then re-time the strategy at random to find out whether the edge was ever real.</p>
+                </div>
+                <div class="beat" data-beat="2">
+                    <p class="beat-k"><b>03</b>The audit</p>
+                    <div class="stat-row">
+                        <div class="stat"><div class="stat-n"><span>70</span><small>/30</small></div><div class="stat-l">Out-of-sample</div><p class="stat-d">Learn on the oldest 70%. Trade only the 30% it has never seen.</p></div>
+                        <div class="stat"><div class="stat-n"><span class="num" data-count="300">300</span><small>&times;</small></div><div class="stat-l">Luck re-runs</div><p class="stat-d">Random re-timings show how often chance alone matches your result.</p></div>
+                        <div class="stat"><div class="stat-n"><span>&frac12;</span><small>Kelly</small></div><div class="stat-l">Sized for survival</div><p class="stat-d">Half-Kelly stakes with a 95% CVaR guard on the downside.</p></div>
+                    </div>
+                </div>
+            </div>
+            <div class="story-meta" aria-hidden="true">
+                <div class="idx"><b id="storyIdx">01</b> / 03<div class="story-bar"><i id="storyBar"></i></div></div>
+                <span>Fig. 01 &mdash; Glass, steel and hindsight</span>
+            </div>
+        </div>
+    </section>
+
     <div class="scroll-progress" id="scrollProg" aria-hidden="true"><i></i></div>
 
     <main class="sheet" id="sheet">
@@ -53,17 +88,17 @@
                 <svg class="brand-mark" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
                     <rect x="1" y="1" width="26" height="26" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.35" />
                     <path d="M5 19 L10.5 13 L15 16.5 L22.5 8" fill="none" stroke="#C6FF3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                    <circle cx="22.5" cy="8" r="2.2" fill="#00E0FF" />
+                    <circle cx="22.5" cy="8" r="2.2" fill="#FFFFFF" />
                 </svg>
                 <span class="brand-name">Hindsight Capital <span class="gold">v4.0</span></span>
             </div>
 
             <nav class="nav-pills" id="topNav" role="tablist" aria-label="Sections">
                 <span class="nav-glider" aria-hidden="true"></span>
-                <button type="button" class="nav-pill active" data-tab="terminal" role="tab" aria-selected="true">Quant Terminal</button>
-                <button type="button" class="nav-pill" data-tab="portfolio" role="tab" aria-selected="false">Portfolio Lab</button>
-                <button type="button" class="nav-pill" data-tab="math" role="tab" aria-selected="false">Quant Math</button>
-                <button type="button" class="nav-pill" data-tab="faq" role="tab" aria-selected="false">FAQs</button>
+                <button type="button" class="nav-pill active" data-tab="terminal" role="tab" aria-selected="true" aria-keyshortcuts="1"><span class="n">01</span>Quant Terminal</button>
+                <button type="button" class="nav-pill" data-tab="portfolio" role="tab" aria-selected="false" aria-keyshortcuts="2"><span class="n">02</span>Portfolio Lab</button>
+                <button type="button" class="nav-pill" data-tab="math" role="tab" aria-selected="false" aria-keyshortcuts="3"><span class="n">03</span>Quant Math</button>
+                <button type="button" class="nav-pill" data-tab="faq" role="tab" aria-selected="false" aria-keyshortcuts="4"><span class="n">04</span>FAQs</button>
             </nav>
 
             <div class="top-meta">
@@ -543,6 +578,13 @@
                 </div>
                 {% endif %}
             </div><!-- End #terminalOutput -->
+
+            <button type="button" class="next-card" data-tab="portfolio" data-reveal>
+                <span class="nx-k">Next &middot; 02</span>
+                <span class="nx-t">Portfolio <em>lab.</em></span>
+                <span class="nx-d">Correlation, diversification and portfolio-level VaR for a basket of up to ten tickers.</span>
+                <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            </button>
         </div><!-- End #view-terminal -->
 
         <!-- ===================== TAB 2: PORTFOLIO LAB ===================== -->
@@ -607,6 +649,13 @@
             </div>
 
             <div id="portfolioResults"></div>
+
+            <button type="button" class="next-card" data-tab="math" data-reveal>
+                <span class="nx-k">Next &middot; 03</span>
+                <span class="nx-t">Quant <em>math.</em></span>
+                <span class="nx-d">The equations behind the audit, the cone and the sizing, with live charts.</span>
+                <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            </button>
         </div>
 
         <!-- ===================== TAB 3: QUANT MATH ===================== -->
@@ -671,6 +720,12 @@
                     <div class="viz" data-viz="kelly" role="img" aria-label="Growth rate against bet size showing the Kelly peak, the half-Kelly point and the zone where growth turns negative, with a race between full Kelly, half Kelly and a chosen bet size."></div>
                 </article>
             </div>
+            <button type="button" class="next-card" data-tab="faq" data-reveal>
+                <span class="nx-k">Next &middot; 04</span>
+                <span class="nx-t">Straight <em>answers.</em></span>
+                <span class="nx-d">Why a good return can still fail the audit, and why we size with Half-Kelly.</span>
+                <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            </button>
         </div>
 
         <!-- ===================== TAB 4: FAQs ===================== -->
@@ -700,6 +755,12 @@
                     <p class="muted">It compares the weighted average volatility of your individual stocks against your combined portfolio volatility. A ratio above 1.25 indicates meaningful correlation reduction; near 1.00 means your stocks move in lockstep.</p>
                 </details>
             </section>
+            <button type="button" class="next-card" data-tab="terminal" data-reveal>
+                <span class="nx-k">Back to &middot; 01</span>
+                <span class="nx-t">Quant <em>terminal.</em></span>
+                <span class="nx-d">Run another backtest and audit it for luck.</span>
+                <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            </button>
         </div>
 
         <footer class="foot">
@@ -708,6 +769,15 @@
         </footer>
     </div>
     </main>
+
+
+    <nav class="dock" id="dock" aria-label="Sections">
+        <span class="dock-glider" aria-hidden="true"></span>
+        <button type="button" class="dock-btn active" data-tab="terminal"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 8-9"/></svg><span>Terminal</span></button>
+        <button type="button" class="dock-btn" data-tab="portfolio"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg><span>Portfolio</span></button>
+        <button type="button" class="dock-btn" data-tab="math"><svg viewBox="0 0 24 24"><path d="M18 5H6l6 7-6 7h12"/></svg><span>Math</span></button>
+        <button type="button" class="dock-btn" data-tab="faq"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 114.9.6c0 1.6-2.5 2.1-2.5 3.6M12 17h.01"/></svg><span>FAQ</span></button>
+    </nav>
 
     <div class="toast-host" id="toastHost" aria-live="polite"></div>
     <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.27/dist/lenis.min.js"></script>
