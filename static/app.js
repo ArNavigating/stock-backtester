@@ -1152,6 +1152,59 @@
         else form.dispatchEvent(new Event("submit", { cancelable: true }));
     }
 
+    /* small motion added on top: signature stroke, folding panels, button ripple, run steps */
+    function initFlourishes() {
+        var sig = $("#signature"), steps = $(".pipeline");
+        if ("IntersectionObserver" in window && !REDUCE) {
+            var io = new IntersectionObserver(function (entries) {
+                entries.forEach(function (en) {
+                    if (en.isIntersecting) { en.target.classList.add("seen"); io.unobserve(en.target); }
+                });
+            }, { threshold: 0.6 });
+            if (sig) io.observe(sig);
+            /* the steps wait for the intro to finish, so they are not played unseen */
+            if (steps) afterIntro(function () { io.observe(steps); });
+        } else if (sig) sig.classList.add("seen");
+
+        if (REDUCE) return;
+
+        document.addEventListener("click", function (e) {
+            var sum = e.target.closest("summary");
+            var box = sum && sum.parentElement;
+            if (!box || !box.matches(".advanced, .faq-item") || !box.animate) return;
+            e.preventDefault();
+            var from = box.offsetHeight;
+            var closing = box.open && !box.classList.contains("closing");
+            if (box._fold) { box._fold.onfinish = null; box._fold.cancel(); }
+            box.open = true;
+            box.classList.toggle("closing", closing);
+            var edge = box.offsetHeight - box.clientHeight;
+            var to = closing ? sum.offsetHeight + edge : box.offsetHeight;
+            box.style.overflow = "hidden";
+            box._fold = box.animate([{ height: from + "px" }, { height: to + "px" }],
+                { duration: 480, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" });
+            box._fold.onfinish = function () {
+                if (closing) box.open = false;
+                box.classList.remove("closing");
+                box.style.overflow = "";
+                box._fold.cancel();
+                box._fold = null;
+            };
+        });
+
+        document.addEventListener("pointerdown", function (e) {
+            var b = e.target.closest(".launch-btn, .preset-row button");
+            if (!b || b.disabled) return;
+            var r = b.getBoundingClientRect(), size = Math.max(r.width, r.height) * 2.2;
+            var dot = h("i", "ripple");
+            dot.style.width = dot.style.height = size + "px";
+            dot.style.left = (e.clientX - r.left - size / 2) + "px";
+            dot.style.top = (e.clientY - r.top - size / 2) + "px";
+            b.appendChild(dot);
+            setTimeout(function () { dot.remove(); }, 700);
+        });
+    }
+
     function initOutputDelegation() {
         var out = $("#terminalOutput");
         if (!out) return;
@@ -1177,6 +1230,8 @@
         btn.innerHTML = "<span>Running 4-strategy benchmark &amp; permutation audit…</span><span class=\"spin\" aria-hidden=\"true\"></span>";
         btn.disabled = true;
         out.classList.add("is-loading");
+        var steps = $(".pipeline");
+        if (steps) steps.classList.add("running");
 
         var payload = new URLSearchParams({
             ticker: document.getElementById("ticker").value.trim(),
@@ -1222,6 +1277,7 @@
             btn.innerHTML = originalHTML;
             btn.disabled = false;
             out.classList.remove("is-loading");
+            if (steps) steps.classList.remove("running");
             busy = false;
         }
     }
@@ -3134,6 +3190,7 @@
         initHedge();
         initPlan();
         initOutputDelegation();
+        initFlourishes();
         $$(".hero h1").forEach(splitChars);
         initHeroReveal();
         initPointerFx();
