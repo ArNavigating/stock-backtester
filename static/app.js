@@ -198,39 +198,34 @@
        Tabs with sliding glider
        --------------------------------------------------------------------- */
     function initTabs() {
-        var nav = $("#topNav"), dock = $("#dock");
-        if (!nav) return;
+        var dock = $("#dock");
+        if (!dock) return;
         var ORDER = ["terminal", "portfolio", "hedge", "plan", "math", "faq"];
         var current = "terminal";
-        var sets = [
-            { glider: $(".nav-glider", nav), btns: $$(".nav-pill", nav) },
-            { glider: dock ? $(".dock-glider", dock) : null, btns: dock ? $$(".dock-btn", dock) : [] }
-        ];
+        var glider = $(".dock-glider", dock), btns = $$(".dock-btn", dock), more = $("#dockMore");
 
-        function moveGlider(set, instant) {
-            var a = null, i;
-            for (i = 0; i < set.btns.length; i++) if (set.btns[i].classList.contains("active")) a = set.btns[i];
-            if (!a || !set.glider || !a.offsetWidth) return;      /* hidden at this breakpoint */
-            var g = set.glider;
-            if (instant) g.style.transition = "none";
-            g.style.width = a.offsetWidth + "px";
-            g.style.transform = "translateX(" + a.offsetLeft + "px)";
-            if (instant) { void g.offsetWidth; g.style.transition = ""; }
+        function moveGlider(instant) {
+            var a = $(".dock-btn.active", dock);
+            /* phones tuck some pages under "More": highlight that instead */
+            if (a && !a.offsetWidth && more) a = more;
+            if (!a || !glider || !a.offsetWidth) return;
+            if (more) more.classList.toggle("on", a === more);
+            if (instant) glider.style.transition = "none";
+            glider.style.width = a.offsetWidth + "px";
+            glider.style.height = a.offsetHeight + "px";
+            glider.style.transform = "translate(" + a.offsetLeft + "px," + a.offsetTop + "px)";
+            if (instant) { void glider.offsetWidth; glider.style.transition = ""; }
         }
-        function moveAll(instant) { sets.forEach(function (s) { moveGlider(s, instant); }); }
 
         function activate(target, user) {
             var view = document.getElementById("view-" + target);
             if (!view) return;
             var prev = current, forward = ORDER.indexOf(target) >= ORDER.indexOf(prev);
             current = target;
-            sets.forEach(function (s) {
-                s.btns.forEach(function (p) {
-                    var on = p.getAttribute("data-tab") === target;
-                    p.classList.toggle("active", on);
-                    if (p.getAttribute("role") === "tab") p.setAttribute("aria-selected", on ? "true" : "false");
-                    else if (on) p.setAttribute("aria-current", "page"); else p.removeAttribute("aria-current");
-                });
+            btns.forEach(function (p) {
+                var on = p.getAttribute("data-tab") === target;
+                p.classList.toggle("active", on);
+                if (on) p.setAttribute("aria-current", "page"); else p.removeAttribute("aria-current");
             });
             $$(".tab-view").forEach(function (v) {
                 v.classList.remove("enter-r", "enter-l");
@@ -240,7 +235,7 @@
                 void view.offsetWidth;
                 view.classList.add(forward ? "enter-r" : "enter-l");
             }
-            moveAll(false);
+            moveGlider(false);
             tabHooks.forEach(function (fn) { fn(target, view); });
             if (user) {
                 try { history.replaceState(null, "", "#" + target); } catch (e) { /* ignore */ }
@@ -254,7 +249,7 @@
 
         /* keyboard: 1-4 jump, [ and ] step */
         document.addEventListener("keydown", function (e) {
-            if (introState.running || e.metaKey || e.ctrlKey || e.altKey) return;
+            if (introState.running || paletteOpen || e.metaKey || e.ctrlKey || e.altKey) return;
             var t = e.target;
             if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
             var i = -1, k = e.key;
@@ -269,9 +264,9 @@
         var initial = (location.hash || "").replace("#", "");
         if (initial && document.getElementById("view-" + initial)) activate(initial, false);
 
-        moveAll(true);
-        window.addEventListener("resize", function () { moveAll(true); });
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveAll(true); });
+        moveGlider(true);
+        window.addEventListener("resize", function () { moveGlider(true); });
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveGlider(true); });
     }
 
     /* ---------------------------------------------------------------------
@@ -283,7 +278,7 @@
     function initStory() {
         var story = $("#story"), frame = $("#storyFrame"), img = $("#storyImg"), dim = $("#storyDim"),
             idx = $("#storyIdx"), bar = $("#storyBar"), stage = $("#storyStage"), sheet = $("#sheet");
-        if (!story || !frame || !img || REDUCE) return;
+        if (!story || !frame || !img || REDUCE) { document.documentElement.classList.add("dock-on"); return; }
         var root = document.documentElement;
         var beats = $$(".beat", story);
 
@@ -546,7 +541,7 @@
     function runOdometers(root) {
         if (!root) return;
         $$("[data-odo]", root).forEach(function (el) {
-            if (el.__odo) return;
+            if (el.__odo || el.closest("[data-panel][hidden]")) return;
             el.__odo = true;
 
             var key = el.getAttribute("data-odo");
@@ -997,6 +992,8 @@
             setupChart(mc, function (w, hh, anim) { drawCone(mc, w, hh, anim, mcData); });
         }
 
+        initSections($("#terminalOutput"));
+        initLuck($("#terminalOutput"));
         runOdometers($("#terminalOutput"));
         afterResults($("#terminalOutput"));
     }
@@ -1122,6 +1119,10 @@
 
         var form = $("#backtestForm");
         if (form) {
+            form.addEventListener("invalid", function (e) {
+                var fold = e.target.closest("details");
+                if (fold) fold.open = true;
+            }, true);
             $$("select, input", form).forEach(function (f) {
                 f.addEventListener("change", updateTicket);
                 f.addEventListener("input", updateTicket);
@@ -1264,7 +1265,7 @@
                 '<h2>Portfolio diversification &amp; tail risk (' + tickers.length + ' assets)</h2>' +
                 '<div class="header-actions"><span class="verdict ' + (good ? "win" : "loss") + '">DIVERSIFICATION RATIO: ' + esc(d.diversification_ratio) + 'x</span></div>' +
             '</div>' +
-            '<div class="bento">' +
+            '<div class="sections" data-sections="portfolio"><div data-panel="Risk"><div class="bento">' +
                 '<div class="glass kpi-card highlight cell c-4 r-2">' +
                     '<span class="kpi-label">DIVERSIFICATION RATIO</span>' +
                     '<div class="div-ring-wrap"><div class="div-ring">' +
@@ -1290,16 +1291,17 @@
                     '<span class="kpi-val neg-text" data-odo="p.cvar">-' + cur + amt(d.cvar_95_amount) + '</span>' +
                     '<span class="kpi-delta muted">-' + esc(d.cvar_95_pct) + '% WORST-5% CRASH AVG</span>' +
                 '</div>' +
-                '<section class="glass cell c-7">' +
-                    '<div class="panel-header"><span>Pairwise correlation matrix</span><span class="mono-dim">Red ≥ 0.70 = high concentration</span></div>' +
+            '</div></div><div data-panel="Holdings"><div class="bento">' +
+                '<section class="glass cell c-6">' +
+                    '<div class="panel-header"><span>Pairwise correlation matrix</span><span class="mono-dim">Grey ≥ 0.70 = high concentration</span></div>' +
                     '<div class="table-scroll" data-lenis-prevent><table class="trade-table corr-table"><thead><tr><th>ASSET</th>' + corrHead + '</tr></thead><tbody>' + corrRows + '</tbody></table></div>' +
                     '<div class="corr-legend"><span><i style="background:rgba(142,142,142,0.45)"></i>0.70 and above</span><span><i style="background:rgba(255,255,255,0.2)"></i>moderate</span><span><i style="background:rgba(198,255,58,0.4)"></i>0.25 and below</span></div>' +
                 '</section>' +
-                '<section class="glass cell c-5">' +
+                '<section class="glass cell c-6">' +
                     '<div class="panel-header"><span>Optimal minimum-variance allocation</span></div>' +
                     '<div class="table-scroll" data-lenis-prevent><table class="trade-table"><thead><tr><th>ASSET</th><th>ANNUAL VOL</th><th>EQUAL WEIGHT</th><th>MIN-VARIANCE WEIGHT</th></tr></thead><tbody>' + weightRows + '</tbody></table></div>' +
                 '</section>' +
-            '</div>';
+            '</div></div></div>';
     }
 
     function initPortfolio() {
@@ -1329,6 +1331,7 @@
                 if (!res.ok) throw new Error(d.error || "Portfolio calculation failed");
 
                 out.innerHTML = renderPortfolio(d);
+                initSections(out);
                 runOdometers(out);
                 requestAnimationFrame(function () {
                     requestAnimationFrame(function () {
@@ -1459,9 +1462,12 @@
                 if (!res.ok) throw new Error(d.error || "Request failed");
                 out.classList.remove("boot-in");
                 out.innerHTML = cfg.render(d);
+                initSections(out);
                 $$(".glass, .section-head", out).forEach(function (el, i) { el.style.setProperty("--bi", i); });
                 void out.offsetWidth;
                 out.classList.add("boot-in");
+                clearTimeout(out.__boot);
+                out.__boot = setTimeout(function () { out.classList.remove("boot-in"); }, 2700);
                 setTimeout(function () { scrollToY(out.getBoundingClientRect().top + window.scrollY - 130); }, 80);
             } catch (err) {
                 out.innerHTML = '<section class="glass cell error-box">[!] ' + esc(err.message) + "</section>";
@@ -1569,7 +1575,7 @@
 
         return '' +
             '<div class="section-head"><h2>Hedging ' + esc(d.ticker) + " for " + d.horizon_days + " trading days (" + money(d.capital) + ' position)</h2><div class="header-actions">' + chip + "</div></div>" +
-            '<div class="bento">' + kpi +
+            '<div class="sections" data-sections="hedge"><div data-panel="Overview"><div class="bento">' + kpi +
                 '<section class="glass cell c-7">' +
                     '<div class="panel-header"><span>Profit &amp; loss at expiry</span><div class="legend-group">' + lineKey(UNH, "UNHEDGED", true) + lineKey(LIME, "PUT") + lineKey(WHITE, "COLLAR") + "</div></div>" +
                     '<div class="viz-box">' + payoff + "</div>" +
@@ -1580,6 +1586,7 @@
                     '<div class="viz-box">' + dens + "</div>" +
                     '<p class="fine-print">Share of ' + Number(d.n_sims).toLocaleString() + " simulations ending in each 2% band. A tall narrow hump near zero means less risk.</p>" +
                 "</section>" +
+            '</div></div><div data-panel="Compare"><div class="bento">' +
                 '<section class="glass cell c-12">' +
                     '<div class="panel-header"><span>Head to head</span><span class="mono-dim">Same ' + Number(d.n_sims).toLocaleString() + " simulated futures</span></div>" +
                     '<div class="table-scroll" data-lenis-prevent><table class="trade-table"><thead><tr><th>STRATEGY</th><th>UPFRONT COST</th><th>AVG RETURN</th><th>95% VaR</th><th>95% CVaR</th><th>WORST CASE</th><th>BEST CASE</th><th>TAIL RISK REMOVED PER 1% GIVEN UP</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
@@ -1600,7 +1607,7 @@
                     "</div>" +
                     '<p class="fine-print">Educational model. Real option quotes include skew, spreads and lot sizes. Drift is capped at &plusmn;25% a year so one hot streak does not flatter a hedge.</p>' +
                 "</section>" +
-            "</div>";
+            "</div></div></div>";
     }
 
     function initHedge() {
@@ -1718,11 +1725,13 @@
 
         return '' +
             '<div class="section-head"><h2>Long-term plan: ' + amt(cur, Math.round(sip)) + " a month for " + d.years + " years" + (d.step_up_pct ? ", rising " + pc(d.step_up_pct, 0) + " a year" : "") + '</h2><div class="header-actions">' + chip + "</div></div>" +
-            '<div class="bento">' + kpi +
+            '<div class="sections" data-sections="plan"><div data-panel="Outlook"><div class="bento">' + kpi +
                 '<section class="glass cell c-8"><div class="panel-header"><span>Range of outcomes</span><div class="legend-group">' + lineKey(LIME, "MEDIAN") + lineKey(UNH, "MONEY IN", true) + "</div></div>" +
                 '<div class="viz-box">' + fan + "</div>" +
                 '<p class="fine-print">The bright band holds the middle half of outcomes; the pale band, 90%. Assumes ' + pc(d.expected_return_pct, 0) + " a year with " + pc(d.vol_pct, 0) + " volatility (" + (d.vol_source === "history" ? "measured from " + esc(d.ticker) + " history" : "your choice") + ").</p></section>" +
-                need + histHtml + ddHtml +
+                need + "</div></div>" +
+                '<div data-panel="History"><div class="bento">' + histHtml + "</div></div>" +
+                (ddHtml ? '<div data-panel="Crashes"><div class="bento">' + ddHtml + "</div></div>" : "") +
             "</div>";
     }
 
@@ -2200,6 +2209,8 @@
         void out.offsetWidth;
         out.classList.add("boot-in", "scanning");
         setTimeout(function () { out.classList.remove("scanning"); }, 1900);
+        clearTimeout(out.__boot);
+        out.__boot = setTimeout(function () { out.classList.remove("boot-in"); }, 2700);
         $$(".section-head h2", out).forEach(function (hh) { scramble(hh, 800); });
 
         var panel = $(".audit-panel", out);
@@ -2792,6 +2803,314 @@
 
 
     /* ---------------------------------------------------------------------
+       Result sections: any [data-sections] box with [data-panel] children gets
+       a switcher. To add a feature, add one more [data-panel="Name"] child.
+       --------------------------------------------------------------------- */
+    var sectionMemory = {};
+
+    function initSections(root) {
+        if (!root) return;
+        $$("[data-sections]", root).forEach(function (box) {
+            if (box.__sections) return;
+            box.__sections = true;
+            var key = box.getAttribute("data-sections");
+            var panels = Array.prototype.filter.call(box.children, function (c) { return c.hasAttribute("data-panel"); });
+            if (panels.length < 2) return;
+
+            var bar = h("div", "seg");
+            bar.setAttribute("role", "tablist");
+            var glider = h("i", "seg-glider");
+            bar.appendChild(glider);
+            var tabs = panels.map(function (p, i) {
+                var b = h("button", null, p.getAttribute("data-panel"));
+                b.type = "button";
+                b.id = "seg-" + key + "-" + i;
+                p.id = "panel-" + key + "-" + i;
+                b.setAttribute("role", "tab");
+                b.setAttribute("aria-controls", p.id);
+                p.setAttribute("role", "tabpanel");
+                p.setAttribute("aria-labelledby", b.id);
+                b.addEventListener("click", function () { show(i, true); });
+                bar.appendChild(b);
+                return b;
+            });
+            box.insertBefore(bar, box.firstChild);
+
+            var current = 0;
+            function place() {
+                var b = tabs[current];
+                if (!b.offsetWidth) return;
+                glider.style.width = b.offsetWidth + "px";
+                glider.style.transform = "translateX(" + b.offsetLeft + "px)";
+            }
+            function show(i, user) {
+                var dir = i >= current ? 1 : -1;
+                current = i;
+                sectionMemory[key] = panels[i].getAttribute("data-panel");
+                tabs.forEach(function (b, k) {
+                    b.setAttribute("aria-selected", k === i ? "true" : "false");
+                    b.tabIndex = k === i ? 0 : -1;
+                });
+                panels.forEach(function (p, k) { p.hidden = k !== i; p.classList.remove("seg-in"); });
+                place();
+                if (!user) return;
+                panels[i].style.setProperty("--dir", dir);
+                void panels[i].offsetWidth;
+                panels[i].classList.add("seg-in");
+                runOdometers(panels[i]);
+                /* if the reader is deep inside a long section, bring the new one to its top */
+                var top = box.getBoundingClientRect().top;
+                if (top < 0) scrollToY(window.scrollY + top - 90);
+            }
+            bar.addEventListener("keydown", function (e) {
+                var step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                if (!step) return;
+                e.preventDefault();
+                var i = (current + step + tabs.length) % tabs.length;
+                show(i, true);
+                tabs[i].focus();
+            });
+            var start = 0;
+            panels.forEach(function (p, i) { if (p.getAttribute("data-panel") === sectionMemory[key]) start = i; });
+            show(start, false);
+            if (window.ResizeObserver) new ResizeObserver(place).observe(bar);
+        });
+    }
+
+    /* ---------------------------------------------------------------------
+       Luck field: one dot per random re-timing. The lit dots are the ones that
+       matched or beat the strategy, recovered exactly from p = (1 + k) / (1 + n).
+       Ringed places show how many can light up before p reaches 0.05.
+       --------------------------------------------------------------------- */
+    function initLuck(root) {
+        var host = root && $(".luck", root);
+        if (!host || host.__luck) return;
+        host.__luck = true;
+        var p = parseFloat(host.getAttribute("data-p")), n = parseInt(host.getAttribute("data-n"), 10);
+        if (!(n > 0 && n <= 5000) || !isFinite(p)) return;
+        var k = clamp(Math.round(p * (n + 1) - 1), 0, n);
+        var allowed = clamp(Math.ceil(0.05 * (n + 1)) - 2, 0, n);
+
+        var canvas = document.createElement("canvas");
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", k + " of " + n + " random re-timings matched or beat the strategy. p-value " + p.toFixed(4) + ".");
+        var cap = h("p", "luck-cap");
+        var count = h("b", null, "0");
+        cap.appendChild(count);
+        cap.appendChild(document.createTextNode(" of " + n + " random re-timings matched or beat you. Up to " + allowed + " (the ringed places) still passes."));
+        host.appendChild(canvas);
+        host.appendChild(cap);
+
+        var ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        var order = [], i, rng = mulberry32(n * 7 + k);
+        for (i = 0; i < n; i++) order.push(rng());
+        var W = 0, H = 0, cols = 0, cell = 0, start = 0, raf = 0, done = false;
+
+        function size() {
+            var w = host.clientWidth;
+            if (!w || w === W) return;
+            W = w;
+            cols = clamp(Math.round(Math.sqrt(n * 3.2)), 10, 60);
+            cell = W / cols;
+            H = Math.ceil(n / cols) * cell;
+            var dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.round(W * dpr);
+            canvas.height = Math.round(H * dpr);
+            canvas.style.height = H + "px";
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            if (done) draw(1e9);
+        }
+        function draw(t) {
+            ctx.clearRect(0, 0, W, H);
+            var r = Math.max(1.4, cell * 0.24);
+            for (var d = 0; d < n; d++) {
+                var x = (d % cols + 0.5) * cell, y = (Math.floor(d / cols) + 0.5) * cell;
+                var a = clamp((t - order[d] * 1400) / 380, 0, 1);
+                if (a <= 0) continue;
+                var drop = (1 - a) * (1 - a) * 22;
+                var lit = d >= n - k && t > 1800 + (d - (n - k)) * Math.min(14, 700 / Math.max(1, k));
+                ctx.globalAlpha = a;
+                ctx.fillStyle = lit ? "#FFFFFF" : "rgba(255,255,255,0.17)";
+                ctx.beginPath(); ctx.arc(x, y - drop, lit ? r * 1.25 : r, 0, 6.283); ctx.fill();
+                if (d >= n - allowed) {
+                    ctx.strokeStyle = "#C6FF3A"; ctx.lineWidth = 1;
+                    ctx.beginPath(); ctx.arc(x, y - drop, r + 2, 0, 6.283); ctx.stroke();
+                }
+            }
+            ctx.globalAlpha = 1;
+        }
+        function frame(now) {
+            if (!host.isConnected) return;
+            if (!start) start = now;
+            var t = now - start;
+            draw(t);
+            count.textContent = String(Math.round(k * clamp((t - 1800) / 700, 0, 1)));
+            if (t < 2900) raf = requestAnimationFrame(frame);
+            else { done = true; count.textContent = String(k); }
+        }
+        size();
+        if (window.ResizeObserver) new ResizeObserver(size).observe(host);
+        if (REDUCE) { done = true; count.textContent = String(k); draw(1e9); return; }
+        if (window.IntersectionObserver) {
+            var io = new IntersectionObserver(function (es) {
+                if (es[0].isIntersecting) { io.disconnect(); size(); raf = requestAnimationFrame(frame); }
+            }, { threshold: 0.4 });
+            io.observe(canvas);
+        } else raf = requestAnimationFrame(frame);
+    }
+
+    /* ---------------------------------------------------------------------
+       Command palette (Ctrl/Cmd + K). Pages are read from the navigation, so a
+       new page shows up here without extra work.
+       --------------------------------------------------------------------- */
+    var paletteOpen = false;
+
+    function initPalette() {
+        var wrap = $("#cmdk"), input = $("#cmdkInput"), list = $("#cmdkList");
+        if (!wrap || !input || !list) return;
+        var shown = [], sel = 0, before = null, closing = 0;
+        var mac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+        var keyHint = $("#cmdkKey");
+        if (keyHint && mac) keyHint.textContent = "\u2318 K";
+
+        function go(tab) {
+            var b = $('.dock-btn[data-tab="' + tab + '"]');
+            if (b) b.click();
+        }
+        function audit(ticker) {
+            var f = $("#ticker"), form = $("#backtestForm");
+            if (!f || !form) return;
+            f.value = ticker;
+            f.dispatchEvent(new Event("input", { bubbles: true }));
+            go("terminal");
+            if (form.requestSubmit) form.requestSubmit();
+        }
+        function commands(q) {
+            var all = $$(".dock-btn[data-tab]").map(function (b) {
+                var tab = b.getAttribute("data-tab");
+                return { group: "Page", text: b.textContent.trim(), run: function () { go(tab); } };
+            });
+            all.push({ group: "Action", text: "Run the audit with current settings", run: function () { audit($("#ticker").value.trim()); } });
+            if ($("#equitySvg")) all.push({ group: "Action", text: "Export tearsheet (.csv)", run: exportCsv });
+            if (coverApi) all.push({ group: "Action", text: "Replay the intro", run: function () {
+                scrollToY(0, true);
+                coverApi.replay();
+            } });
+            $$(".preset-row button[data-ticker]").forEach(function (b) {
+                var t = b.getAttribute("data-ticker");
+                all.push({ group: "Audit", text: t, run: function () { audit(t); } });
+            });
+            var lq = q.toLowerCase();
+            var out = lq ? all.filter(function (c) { return (c.group + " " + c.text).toLowerCase().indexOf(lq) >= 0; }) : all.slice(0, 10);
+            var t = q.toUpperCase();
+            if (/^\^?[A-Z0-9][A-Z0-9.\-=&]{0,19}$/.test(t) && !out.some(function (c) { return c.text.toUpperCase() === t; }))
+                out.push({ group: "Audit", text: t, run: function () { audit(t); } });
+            return out;
+        }
+        function paint() {
+            list.textContent = "";
+            shown.forEach(function (c, i) {
+                var li = h("li");
+                li.id = "cmdk-" + i;
+                li.setAttribute("role", "option");
+                li.setAttribute("aria-selected", i === sel ? "true" : "false");
+                li.style.setProperty("--i", i);
+                li.appendChild(h("span", null, c.text));
+                li.appendChild(h("small", null, c.group));
+                li.addEventListener("pointermove", function () { if (sel !== i) select(i); });
+                li.addEventListener("click", function () { run(i); });
+                list.appendChild(li);
+            });
+            if (!shown.length) list.appendChild(h("li", "cmdk-none", "Nothing matches. Try a page name or a ticker such as TCS.NS."));
+            select(sel);
+        }
+        function select(i) {
+            sel = i;
+            $$('li[role="option"]', list).forEach(function (li, k) {
+                li.setAttribute("aria-selected", k === sel ? "true" : "false");
+                if (k === sel) li.scrollIntoView({ block: "nearest" });
+            });
+            if (shown.length) input.setAttribute("aria-activedescendant", "cmdk-" + sel);
+            else input.removeAttribute("aria-activedescendant");
+        }
+        function open() {
+            if (introState.running || paletteOpen) return;
+            clearTimeout(closing);
+            paletteOpen = true;
+            before = document.activeElement;
+            wrap.hidden = false;
+            void wrap.offsetWidth;
+            wrap.classList.add("on");
+            input.value = ""; sel = 0; shown = commands(""); paint();
+            if (lenis) lenis.stop();
+            document.documentElement.classList.add("cmdk-lock");
+            input.focus();
+        }
+        function close() {
+            if (!paletteOpen) return;
+            paletteOpen = false;
+            wrap.classList.remove("on");
+            document.documentElement.classList.remove("cmdk-lock");
+            if (lenis) lenis.start();
+            closing = setTimeout(function () { wrap.hidden = true; }, REDUCE ? 0 : 220);
+            if (before && before.focus) before.focus({ preventScroll: true });
+        }
+        function run(i) {
+            var c = shown[i];
+            if (!c) return;
+            close();
+            c.run();
+        }
+
+        input.addEventListener("input", function () { sel = 0; shown = commands(input.value.trim()); paint(); });
+        wrap.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") { e.preventDefault(); close(); }
+            else if (e.key === "Tab") { e.preventDefault(); }
+            else if (e.key === "ArrowDown" && shown.length) { e.preventDefault(); select((sel + 1) % shown.length); }
+            else if (e.key === "ArrowUp" && shown.length) { e.preventDefault(); select((sel + shown.length - 1) % shown.length); }
+            else if (e.key === "Enter") { e.preventDefault(); run(sel); }
+        });
+        wrap.addEventListener("pointerdown", function (e) { if (e.target === wrap) { e.preventDefault(); close(); } });
+        document.addEventListener("keydown", function (e) {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k") {
+                e.preventDefault();
+                if (paletteOpen) close(); else open();
+            }
+        });
+        ["#cmdkOpen", "#dockMore"].forEach(function (id) { var b = $(id); if (b) b.addEventListener("click", open); });
+    }
+
+    /* the pinned section switcher steps aside while reading down, returns on the way up */
+    function initSegHide() {
+        var last = window.scrollY;
+        window.addEventListener("scroll", function () {
+            var y = window.scrollY, d = y - last;
+            if (Math.abs(d) < 6) return;
+            last = y;
+            $$(".seg").forEach(function (bar) {
+                var box = bar.parentElement.getBoundingClientRect();
+                /* "pinned" means the box has scrolled well past the bar's resting place */
+                bar.classList.toggle("away", d > 0 && box.top < 0);
+            });
+        }, { passive: true });
+    }
+
+    /* cursor light on panels, and the shortcut past the intro */
+    function initSpotlight() {
+        var toApp = $("#toApp");
+        if (toApp) toApp.addEventListener("click", function () { scrollToY(contentTop()); });
+        if (!window.matchMedia || !window.matchMedia("(hover: hover)").matches) return;
+        document.addEventListener("pointermove", function (e) {
+            var card = e.target.closest ? e.target.closest(".glass") : null;
+            if (!card) return;
+            var r = card.getBoundingClientRect();
+            card.style.setProperty("--mx", (e.clientX - r.left) + "px");
+            card.style.setProperty("--my", (e.clientY - r.top) + "px");
+        }, { passive: true });
+    }
+
+    /* ---------------------------------------------------------------------
        Boot
        --------------------------------------------------------------------- */
     function boot() {
@@ -2805,6 +3124,9 @@
         initSmoothScroll();
         initClock();
         initTabs();
+        initPalette();
+        initSpotlight();
+        initSegHide();
         initHeroWave();
         initForm();
         initPortfolio();

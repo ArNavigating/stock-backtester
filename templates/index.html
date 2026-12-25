@@ -74,7 +74,6 @@
             </div>
             <div class="story-meta" aria-hidden="true">
                 <div class="idx"><b id="storyIdx">01</b> / 03<div class="story-bar"><i id="storyBar"></i></div></div>
-                <span>Fig. 01 &mdash; Glass, steel and hindsight</span>
             </div>
         </div>
     </section>
@@ -93,57 +92,29 @@
                 <span class="brand-name">Hindsight Capital <span class="gold">v4.0</span></span>
             </div>
 
-            <nav class="nav-pills" id="topNav" role="tablist" aria-label="Sections">
-                <span class="nav-glider" aria-hidden="true"></span>
-                <button type="button" class="nav-pill active" data-tab="terminal" role="tab" aria-selected="true" aria-keyshortcuts="1"><span class="n">01</span>Terminal</button>
-                <button type="button" class="nav-pill" data-tab="portfolio" role="tab" aria-selected="false" aria-keyshortcuts="2"><span class="n">02</span>Portfolio</button>
-                <button type="button" class="nav-pill" data-tab="hedge" role="tab" aria-selected="false" aria-keyshortcuts="3"><span class="n">03</span>Hedging</button>
-                <button type="button" class="nav-pill" data-tab="plan" role="tab" aria-selected="false" aria-keyshortcuts="4"><span class="n">04</span>Long-term</button>
-                <button type="button" class="nav-pill" data-tab="math" role="tab" aria-selected="false" aria-keyshortcuts="5"><span class="n">05</span>Math</button>
-                <button type="button" class="nav-pill" data-tab="faq" role="tab" aria-selected="false" aria-keyshortcuts="6"><span class="n">06</span>FAQ</button>
-            </nav>
-
             <div class="top-meta">
-                <span class="badge live"><i class="pulse-dot"></i>Engine live</span>
+                <button type="button" class="cmdk-open" id="cmdkOpen" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                    <span>Search or jump to</span><kbd id="cmdkKey">Ctrl K</kbd>
+                </button>
                 <span class="badge" id="utcClock">--:--:-- UTC</span>
-                <button type="button" class="nav-cta" data-tab="portfolio">Portfolio risk ↗</button>
             </div>
         </header>
 
         <!-- ===================== TAB 1: QUANT TERMINAL ===================== -->
         <div id="view-terminal" class="tab-view active">
-            <section class="hero">
+            <section class="hero hero-main">
                 <canvas id="heroWave" aria-hidden="true"></canvas>
-                <div class="hero-grid">
+                <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[01] Retail risk &amp; overfitting reality-check engine</div>
+                        <div class="kicker">A reality check for retail trading strategies</div>
                         <h1>20/20 <em class="accent">hindsight.</em></h1>
                         <p>
-                            Pit ML ensembles against classic rules-based strategies on unseen out-of-sample data, audit whether the alpha beats random luck with permutation testing, and size positions with Half-Kelly &amp; 95% CVaR.
+                            Test a strategy on price history it has never seen, find out whether the edge beats luck, then size the position.
                         </p>
-                        <div class="badge-row">
-                            <span class="badge">OOS 70/30</span>
-                            <span class="badge">300 permutations</span>
-                            <span class="badge">EWMA λ=0.94</span>
-                            <span class="badge">Half-Kelly</span>
-                        </div>
                     </div>
-                    <ol class="pipeline glass" aria-label="How a run works">
-                        <li><b>Engineer features</b><span>Eight backward-looking indicators per bar.</span></li>
-                        <li><b>Train and trade apart</b><span>Learn on the oldest 70%, trade the unseen 30%.</span></li>
-                        <li><b>Audit for luck</b><span>Re-time the strategy at random and compare.</span></li>
-                        <li><b>Forecast and size</b><span>Monte Carlo cone, VaR, CVaR and Half-Kelly.</span></li>
-                    </ol>
                 </div>
             </section>
-
-            <div class="marquee" id="marquee" aria-hidden="true">
-                <div class="marquee-track" id="marqueeTrack">
-                    <div class="mq-group">
-                        <span>Out-of-sample</span><i></i><span class="o">Permutation audit</span><i></i><span class="s g">Monte Carlo</span><i></i><span>VaR &amp; CVaR</span><i></i><span class="o">Half-Kelly</span><i></i><span class="s g">Zero leakage</span><i></i>
-                    </div>
-                </div>
-            </div>
 
             <div class="bento deck">
                 <section class="glass cell c-8 form-card" data-reveal>
@@ -212,6 +183,9 @@
                                 </div>
                             </div>
 
+                            <details class="advanced span-2" id="advanced">
+                                <summary><span class="adv-title">Advanced settings</span><span class="adv-values"><span data-mirror="n_estimators"></span><span data-mirror="confidence"></span><span data-mirror="fee_pct"></span><span data-mirror="forecast_days"></span><span data-mirror="n_sims"></span></span></summary>
+                                <div class="adv-body"><div class="form-grid">
                             <div class="field">
                                 <label for="n_estimators">ML ensemble depth</label>
                                 <select id="n_estimators" name="n_estimators">
@@ -251,6 +225,8 @@
                                     <option value="10000" {% if form.n_sims == 10000 %}selected{% endif %}>10,000 PATHS // INSTITUTIONAL</option>
                                 </select>
                             </div>
+                                </div></div>
+                            </details>
                         </div>
 
                         <button type="submit" class="launch-btn" id="submitBtn">
@@ -260,23 +236,15 @@
                     </form>
                 </section>
 
-                <aside class="glass cell c-4 ticket" aria-label="Run summary" data-reveal>
-                    <div class="panel-header">
-                        <span>Run ticket</span>
-                        <span class="badge live"><i class="pulse-dot"></i>Armed</span>
-                    </div>
-                    <dl class="ticket-list">
-                        <div><dt>Asset</dt><dd data-mirror="ticker">—</dd></div>
-                        <div><dt>Strategy</dt><dd data-mirror="strategy">—</dd></div>
-                        <div><dt>History</dt><dd data-mirror="period">—</dd></div>
-                        <div><dt>Capital</dt><dd data-mirror="capital">—</dd></div>
-                        <div><dt>Model</dt><dd data-mirror="n_estimators">—</dd></div>
-                        <div><dt>Conviction</dt><dd data-mirror="confidence">—</dd></div>
-                        <div><dt>Friction</dt><dd data-mirror="fee_pct">—</dd></div>
-                        <div><dt>Forecast</dt><dd data-mirror="forecast_days">—</dd></div>
-                        <div><dt>Paths</dt><dd data-mirror="n_sims">—</dd></div>
-                    </dl>
-                    <p class="ticket-note">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> inside the form to run without the mouse.</p>
+                <aside class="glass cell c-4 ticket" aria-label="How a run works" data-reveal>
+                    <div class="panel-header"><span>How a run works</span></div>
+                    <ol class="pipeline" aria-label="How a run works">
+                        <li><b>Engineer features</b><span>Eight backward-looking indicators per bar.</span></li>
+                        <li><b>Train and trade apart</b><span>Learn on the oldest 70%, trade the unseen 30%.</span></li>
+                        <li><b>Audit for luck</b><span>Re-time the strategy at random and compare.</span></li>
+                        <li><b>Forecast and size</b><span>Monte Carlo cone, VaR, CVaR and Half-Kelly.</span></li>
+                    </ol>
+                    <p class="ticket-note">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> inside the form to run it.</p>
                 </aside>
             </div>
 
@@ -296,10 +264,7 @@
                     </div>
                     <div class="audit-body">
                         <p class="audit-text">{{ results.audit_verdict }}</p>
-                        <div class="pgauge" style="--p: {{ results.p_value }}" aria-hidden="true">
-                            <div class="pgauge-track"><i></i><b></b></div>
-                            <div class="pgauge-scale"><span>p = 0</span><span>α = 0.05</span><span>p ≥ 0.25</span></div>
-                        </div>
+                        <div class="luck" data-p="{{ results.p_value }}" data-n="{{ results.n_perms }}"></div>
                     </div>
                     <div class="audit-meta">
                         <span>ACTIVE STRATEGY SHARPE: <strong class="acid">{{ results.sharpe_ratio }}</strong></span>
@@ -318,6 +283,8 @@
                     </div>
                 </div>
 
+                <div class="sections" data-sections="backtest">
+                <div data-panel="Performance">
                 <div class="bento">
                     <div class="glass kpi-card highlight cell c-5 r-2">
                         <span class="kpi-label">Net strategy equity</span>
@@ -391,6 +358,8 @@
                     </div>
                 </div>
 
+                </div>
+                <div data-panel="Forecast">
                 <div class="section-head">
                     <h2>Position sizing &amp; Monte Carlo cone ({{ results.forecast_days }}D, {{ results.n_sims }} GBM paths)</h2>
                     <div class="header-actions">
@@ -468,6 +437,8 @@
                     </div>
                 </div>
 
+                </div>
+                <div data-panel="Strategies">
                 <div class="bento">
                     <section class="glass cell c-7">
                         <div class="panel-header">
@@ -531,6 +502,10 @@
                         </div>
                     </section>
 
+                </div>
+                </div>
+                <div data-panel="Trades">
+                <div class="bento">
                     <section class="glass cell c-12">
                         <div class="panel-header">
                             <span>Execution trade ledger ({{ results.trades }} orders, {{ results.win_rate }}% win rate)</span>
@@ -578,11 +553,21 @@
                         {% endif %}
                     </section>
                 </div>
+                </div>
+                </div><!-- End .sections -->
                 {% endif %}
             </div><!-- End #terminalOutput -->
 
+            <div class="marquee" id="marquee" aria-hidden="true">
+                <div class="marquee-track" id="marqueeTrack">
+                    <div class="mq-group">
+                        <span>Out-of-sample</span><i></i><span class="o">Permutation audit</span><i></i><span class="s g">Monte Carlo</span><i></i><span>VaR &amp; CVaR</span><i></i><span class="o">Half-Kelly</span><i></i><span class="s g">Zero leakage</span><i></i>
+                    </div>
+                </div>
+            </div>
+
             <button type="button" class="next-card" data-tab="portfolio" data-reveal>
-                <span class="nx-k">Next &middot; 02</span>
+                <span class="nx-k">Next</span>
                 <span class="nx-t">Portfolio <em>lab.</em></span>
                 <span class="nx-d">Correlation, diversification and portfolio-level VaR for a basket of up to six tickers.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -595,7 +580,7 @@
                 <canvas class="hero-fx" data-fx="corr" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[02] Multi-asset correlation &amp; diversification engine</div>
+                        <div class="kicker">Correlation and diversification</div>
                         <h1>Portfolio <em class="accent">lab.</em></h1>
                         <p>Expose hidden correlation traps across 2–6 stocks, compare Equal-Weight vs. Analytical Minimum-Variance allocations, and measure correlated 95% VaR &amp; CVaR.</p>
                     </div>
@@ -642,7 +627,7 @@
                 <aside class="glass cell c-4 ticket" data-reveal>
                     <div class="panel-header"><span>What you get</span></div>
                     <ul class="plain-list">
-                        <li><b>Correlation heatmap.</b> Red cells flag pairs that move together and add little protection.</li>
+                        <li><b>Correlation heatmap.</b> Grey cells flag pairs that move together and add little protection.</li>
                         <li><b>Two allocations.</b> Equal weight next to the analytical minimum-variance mix.</li>
                         <li><b>Joint tail risk.</b> 95% VaR and CVaR for the whole book, using correlated paths.</li>
                     </ul>
@@ -653,7 +638,7 @@
             <div id="portfolioResults"></div>
 
             <button type="button" class="next-card" data-tab="hedge" data-reveal>
-                <span class="nx-k">Next &middot; 03</span>
+                <span class="nx-k">Next</span>
                 <span class="nx-t">Hedging <em>lab.</em></span>
                 <span class="nx-d">Price a protective put, a collar and a market hedge on a position you hold.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -666,7 +651,7 @@
                 <canvas class="hero-fx" data-fx="fan" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[03] Downside protection, priced</div>
+                        <div class="kicker">Downside protection, priced</div>
                         <h1>Hedging <em class="accent">lab.</em></h1>
                         <p>Protect a position you already hold. Put a protective put, a collar and a market hedge through the same simulated future, then see what each one costs and how much tail risk it really removes.</p>
                     </div>
@@ -759,7 +744,7 @@
             <div id="hedgeResults" class="lab-out"></div>
 
             <button type="button" class="next-card" data-tab="plan" data-reveal>
-                <span class="nx-k">Next &middot; 04</span>
+                <span class="nx-k">Next</span>
                 <span class="nx-t">Long-term <em>plan.</em></span>
                 <span class="nx-d">SIP vs. lump sum on real history, goal odds, and how long crashes take to recover.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -772,7 +757,7 @@
                 <canvas class="hero-fx" data-fx="fan" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[04] Long-horizon investing &amp; goal odds</div>
+                        <div class="kicker">Long-horizon investing and goal odds</div>
                         <h1>Long-term <em class="accent">plan.</em></h1>
                         <p>Turn a monthly SIP into a number you can plan around. See your odds of reaching a goal, what a SIP would have done on real history, and how long the market took to recover from each crash.</p>
                     </div>
@@ -885,7 +870,7 @@
             <div id="planResults" class="lab-out"></div>
 
             <button type="button" class="next-card" data-tab="math" data-reveal>
-                <span class="nx-k">Next &middot; 05</span>
+                <span class="nx-k">Next</span>
                 <span class="nx-t">Quant <em>math.</em></span>
                 <span class="nx-d">The equations behind the audit, the cone and the sizing, with live charts.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -899,7 +884,7 @@
                 <canvas class="hero-fx" data-fx="fan" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[05] Institutional risk &amp; ML architecture</div>
+                        <div class="kicker">The risk and ML methods</div>
                         <h1>Quant <em class="accent">math.</em></h1>
                         <p>Every model and risk equation running inside <code>api/strategies.py</code>, built with zero look-ahead bias. Each figure below is live: drag the sliders and the math redraws in your browser.</p>
                     </div>
@@ -908,7 +893,7 @@
 
             <div class="bento">
                 <article class="glass math-card highlight cell c-7" data-reveal>
-                    <span class="kpi-label">01 / Chronological 70/30 OOS</span>
+                    <span class="kpi-label">Chronological 70/30 OOS</span>
                     <h3 class="math-title">Zero leakage</h3>
                     <p class="muted">Features use only backward-looking windows. Random Forest &amp; HistGradientBoosting train strictly on the oldest 70% of bars and execute on the unseen final 30% with fee drag.</p>
                     <code class="eq">train: bars 1 … 0.7N &nbsp;|&nbsp; trade: bars 0.7N … N</code>
@@ -916,7 +901,7 @@
                 </article>
 
                 <article class="glass math-card cell c-5" data-reveal>
-                    <span class="kpi-label">02 / Circular-shift permutation</span>
+                    <span class="kpi-label">Circular-shift permutation</span>
                     <h3 class="math-title acid">p-value audit</h3>
                     <p class="muted">Rotates your position vector 300 times while keeping market exposure and turnover identical, testing whether entry timing genuinely beat random luck.</p>
                     <code class="eq">p = (1 + #{Sharpe<sub>shifted</sub> ≥ Sharpe<sub>actual</sub>}) / (1 + n)</code>
@@ -924,7 +909,7 @@
                 </article>
 
                 <article class="glass math-card cell c-5" data-reveal>
-                    <span class="kpi-label">03 / RiskMetrics EWMA (λ = 0.94)</span>
+                    <span class="kpi-label">RiskMetrics EWMA (λ = 0.94)</span>
                     <h3 class="math-title">Dynamic σ</h3>
                     <p class="muted">Exponentially weights recent variance shocks so sudden volatility spikes immediately widen your Monte Carlo cone instead of getting diluted by old calm periods.</p>
                     <code class="eq">σ²<sub>t</sub> = λ·σ²<sub>t−1</sub> + (1 − λ)·r²<sub>t</sub></code>
@@ -932,7 +917,7 @@
                 </article>
 
                 <article class="glass math-card highlight cell c-7" data-reveal>
-                    <span class="kpi-label">04 / ML-tilted GBM + antithetic Z</span>
+                    <span class="kpi-label">ML-tilted GBM + antithetic Z</span>
                     <h3 class="math-title acid">Variance cut 50%</h3>
                     <p class="muted">Simulates paired (Z, -Z) Geometric Brownian Motion paths where annualized drift μ is lightly tilted by the live Random Forest P(Up) probability.</p>
                     <code class="eq">S<sub>t+Δt</sub> = S<sub>t</sub> · exp((μ − ½σ²)Δt + σ√Δt · Z)</code>
@@ -940,7 +925,7 @@
                 </article>
 
                 <article class="glass math-card cell c-6" data-reveal>
-                    <span class="kpi-label">05 / 95% CVaR (expected shortfall)</span>
+                    <span class="kpi-label">95% CVaR (expected shortfall)</span>
                     <h3 class="math-title neg-text">Tail average</h3>
                     <p class="muted">While 95% VaR marks the 5th-percentile loss threshold, CVaR computes the mean loss across all worst-5% crash scenarios, the Basel III institutional standard.</p>
                     <code class="eq">VaR = −q<sub>5</sub>(R) &nbsp;|&nbsp; CVaR = −E[R | R ≤ q<sub>5</sub>]</code>
@@ -948,7 +933,7 @@
                 </article>
 
                 <article class="glass math-card cell c-6" data-reveal>
-                    <span class="kpi-label">06 / Continuous half-Kelly</span>
+                    <span class="kpi-label">Continuous half-Kelly</span>
                     <h3 class="math-title pos">0.5 × (μ / σ²)</h3>
                     <p class="muted">Converts expected drift and variance into an optimal unleveraged capital fraction, halved to cut drawdown volatility in half while retaining 75% of compound growth.</p>
                     <code class="eq">f* = μ / σ² &nbsp;|&nbsp; f<sub>½</sub> = ½ · f*</code>
@@ -956,7 +941,7 @@
                 </article>
             </div>
             <button type="button" class="next-card" data-tab="faq" data-reveal>
-                <span class="nx-k">Next &middot; 06</span>
+                <span class="nx-k">Next</span>
                 <span class="nx-t">Straight <em>answers.</em></span>
                 <span class="nx-d">Why a good return can still fail the audit, and why we size with Half-Kelly.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -969,7 +954,7 @@
                 <canvas class="hero-fx" data-fx="corr" aria-hidden="true"></canvas>
                 <div class="hero-grid single">
                     <div class="hero-copy">
-                        <div class="kicker">[06] Frequently asked questions</div>
+                        <div class="kicker">Frequently asked questions</div>
                         <h1>Straight <em class="accent">answers.</em></h1>
                         <p>Key concepts behind backtesting realism, statistical significance, and position sizing.</p>
                     </div>
@@ -991,7 +976,7 @@
                 </details>
             </section>
             <button type="button" class="next-card" data-tab="terminal" data-reveal>
-                <span class="nx-k">Back to &middot; 01</span>
+                <span class="nx-k">Back to</span>
                 <span class="nx-t">Quant <em>terminal.</em></span>
                 <span class="nx-d">Run another backtest and audit it for luck.</span>
                 <span class="nx-a" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -1008,13 +993,25 @@
 
     <nav class="dock" id="dock" aria-label="Sections">
         <span class="dock-glider" aria-hidden="true"></span>
-        <button type="button" class="dock-btn active" data-tab="terminal"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 8-9"/></svg><span>Quant</span></button>
-        <button type="button" class="dock-btn" data-tab="portfolio"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg><span>Folio</span></button>
-        <button type="button" class="dock-btn" data-tab="hedge"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/></svg><span>Hedge</span></button>
-        <button type="button" class="dock-btn" data-tab="plan"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l4-5 3 3 5-7"/></svg><span>Plan</span></button>
-        <button type="button" class="dock-btn" data-tab="math"><svg viewBox="0 0 24 24"><path d="M18 5H6l6 7-6 7h12"/></svg><span>Math</span></button>
-        <button type="button" class="dock-btn" data-tab="faq"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 114.9.6c0 1.6-2.5 2.1-2.5 3.6M12 17h.01"/></svg><span>FAQ</span></button>
+        <button type="button" class="dock-btn active" data-tab="terminal" aria-keyshortcuts="1" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 8-9"/></svg><span>Terminal</span></button>
+        <button type="button" class="dock-btn" data-tab="portfolio" aria-keyshortcuts="2"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg><span>Portfolio</span></button>
+        <button type="button" class="dock-btn" data-tab="hedge" aria-keyshortcuts="3"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/></svg><span>Hedging</span></button>
+        <button type="button" class="dock-btn" data-tab="plan" aria-keyshortcuts="4"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l4-5 3 3 5-7"/></svg><span>Long-term</span></button>
+        <i class="dock-sep" aria-hidden="true"></i>
+        <button type="button" class="dock-btn" data-tab="math" aria-keyshortcuts="5" data-overflow><svg viewBox="0 0 24 24"><path d="M18 5H6l6 7-6 7h12"/></svg><span>Math</span></button>
+        <button type="button" class="dock-btn" data-tab="faq" aria-keyshortcuts="6" data-overflow><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 114.9.6c0 1.6-2.5 2.1-2.5 3.6M12 17h.01"/></svg><span>FAQ</span></button>
+        <button type="button" class="dock-btn dock-more" id="dockMore" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>More</span></button>
     </nav>
+
+    <button type="button" class="to-app" id="toApp">Skip to the terminal</button>
+
+    <div class="cmdk" id="cmdk" hidden>
+        <div class="cmdk-box" role="dialog" aria-modal="true" aria-label="Search and commands" data-lenis-prevent>
+            <input type="text" id="cmdkInput" role="combobox" aria-expanded="true" aria-controls="cmdkList" aria-label="Search pages, actions or type a ticker" placeholder="Search, or type a ticker" autocomplete="off" spellcheck="false" />
+            <ul id="cmdkList" role="listbox" aria-label="Results"></ul>
+            <p class="cmdk-help"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> select</span><span><kbd>Esc</kbd> close</span></p>
+        </div>
+    </div>
 
     <div class="toast-host" id="toastHost" aria-live="polite"></div>
     <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.27/dist/lenis.min.js"></script>
